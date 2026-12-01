@@ -12,11 +12,18 @@ function inventoryFilteredProducts(){
 }
 function renderInventory(){
   const loc=byId('invLoc').value;
+  const totalsByProduct=new Map();
+  for(const tx of state.transactions){
+    if(tx.location!==loc||!['입고','사용','선납'].includes(tx.type))continue;
+    if(!totalsByProduct.has(tx.productId))totalsByProduct.set(tx.productId,{'입고':0,'사용':0,'선납':0});
+    totalsByProduct.get(tx.productId)[tx.type]+=Number(tx.qty||0);
+  }
   const rows=inventoryFilteredProducts().map(p=>{
     const c=stockCell(p,loc);
     const cur=currentQty(p,loc);
+    const totals=totalsByProduct.get(p.id);
     const status=cur<0?'<span class="pill danger">음수</span>':cur<=Number(c.base||0)?'<span class="pill warn">기준 이하</span>':'<span class="pill ok">정상</span>';
-    return `<tr><td>${p.category}</td><td>${p.name}</td><td>${qty(c.stock)}</td><td>${qty(cur)}</td><td>${qty(c.in)}</td><td>${qty(c.use)}</td><td>${qty(c.prepaid)}</td><td>${qty(c.base)}</td><td>${status}</td></tr>`;
+    return `<tr><td>${p.category}</td><td>${p.name}</td><td>${qty(c.stock)}</td><td>${qty(cur)}</td><td>${qty(totals?.['입고'])}</td><td>${qty(totals?.['사용'])}</td><td>${qty(totals?.['선납'])}</td><td>${qty(c.base)}</td><td>${status}</td></tr>`;
   });
   byId('inventoryTable').innerHTML=rows.join('')||'<tr><td colspan="9" class="empty">조회 결과가 없습니다.</td></tr>';
   const count=byId('inventoryResultCount');
