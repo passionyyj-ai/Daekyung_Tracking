@@ -18,6 +18,28 @@ function resetManualTxForm(){
   saveCurrentPageDraft();
 }
 
+function confirmManualTxStock(tx, previous){
+  const warnings=[];
+  const productIds=new Set([tx.productId,previous?.productId]);
+  const locations=new Set(['사무실',tx.location,previous?.location]);
+  for(const productId of productIds){
+    const product=state.products.find(row=>row.id===productId);
+    if(!product)continue;
+    for(const location of locations){
+      if(!location)continue;
+      const added=tx.productId===productId?transactionEffectForLocation(tx,location):0;
+      const removed=previous?.productId===productId?transactionEffectForLocation(previous,location):0;
+      const change=added-removed;
+      if(change>=0)continue;
+      const projected=currentQty(product,location)+change;
+      if(projected<0)warnings.push(`${product.name} (${location}): ${qty(projected)}개`);
+    }
+  }
+  if(!warnings.length)return true;
+  const action=previous?'수정':'등록';
+  return confirm(`거래 ${action} 후 현재고가 음수가 됩니다.\n\n${warnings.join('\n')}\n\n그래도 ${action}하시겠습니까?`);
+}
+
 function addManualTx(){
   const now=new Date().toISOString();
   const tx = {
@@ -37,11 +59,13 @@ function addManualTx(){
     const index=state.transactions.findIndex(row=>String(row.id)===String(editingTransactionId));
     if(index<0)return alert('수정할 거래를 찾을 수 없습니다. 화면을 새로고침한 뒤 다시 시도하세요.');
     if(!ensureMonthOpen(state.transactions[index].date,'기존 거래를 수정'))return;
+    if(!confirmManualTxStock(tx,state.transactions[index]))return;
     tx.id=state.transactions[index].id;
     tx.createdAt=state.transactions[index].createdAt||now;
     state.transactions[index]=Object.assign({},state.transactions[index],tx);
     addHistory('거래수정', `${tx.location} ${tx.type}`, 1);
   }else{
+    if(!confirmManualTxStock(tx))return;
     tx.id=createEventId('tx');
     tx.createdAt=now;
     state.transactions.unshift(tx);
