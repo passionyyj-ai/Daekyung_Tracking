@@ -200,7 +200,16 @@
   function mergeEventRows(base,incoming,prefix='event'){
     const baseRows=normalizeEventIds(base,prefix);
     const incomingRows=normalizeEventIds(incoming,prefix);
-    return mergeRows(baseRows,incomingRows,(row,index)=>String(row?.id||eventSignature(row)||`event-${index}`));
+    const newer = new Map();
+    for (const row of [...baseRows,...incomingRows]) {
+      const key=String(row?.id || eventSignature(row));
+      const previous=newer.get(key);
+      if (!previous || String(row.updatedAt || row.createdAt || '') >= String(previous.updatedAt || previous.createdAt || '')) {
+        newer.set(key, row);
+      }
+    }
+    return [...newer.values()].sort((a,b) => String(b.createdAt || b.date || '').localeCompare(String(a.createdAt || a.date || '')));
+
   }
   function normalizeProductName(value){
     return String(value||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
@@ -219,14 +228,36 @@
     const out=Object.assign({},remote,incoming);
     const aliases=Object.assign({},remote.settings?.productIdAliases||{},incoming.settings?.productIdAliases||{});
     out.settings=Object.assign({},remote.settings||{},incoming.settings||{},{productIdAliases:aliases});
-    out.products=mergeRows(remote.products,incoming.products,(x,i)=>normalizeProductName(x?.name)||String(x?.id||`product-${i}`));
+    const products=new Map();
+    for(const row of [...(remote.products||[]),...(incoming.products||[])]){
+      const key=canonicalProductId(row.id,aliases)||normalizeProductName(row.name);
+      const previous=products.get(key);
+      const preferred=previous && String(previous.masterUpdatedAt||'')>String(row.masterUpdatedAt||'')?previous:row;
+      const other=preferred===row?previous:row;
+      const stock={...previous?.stock};
+      for(const [location,cell] of Object.entries(row.stock||{})){
+        if(!stock[location]||String(cell.inventoryUpdatedAt||'')>=String(stock[location].inventoryUpdatedAt||''))stock[location]=cell;
+      }
+      const lotExpiry={...previous?.lotExpiry};
+      for(const [lot,entry] of Object.entries(row.lotExpiry||{})){
+        if(!lotExpiry[lot]||String(entry.updatedAt||'')>=String(lotExpiry[lot].updatedAt||''))lotExpiry[lot]=entry;
+      }
+      const merged={...other,...preferred,stock,lotExpiry};
+      const priceSource=previous && String(previous.priceUpdatedAt||'')>String(row.priceUpdatedAt||'')?previous:row;
+      for(const field of ['purchasePrice','defaultSalePrice','priceEffectiveDate','priceUpdatedAt']){
+        if(Object.hasOwn(priceSource,field))merged[field]=priceSource[field];
+      }
+      if(row.id)merged.id=key;
+      products.set(key,merged);
+    }
+    out.products=[...products.values()];
     out.hospitals=mergeRows(remote.hospitals,incoming.hospitals,(x,i)=>String(x?.code||x?.name||`hospital-${i}`));
     out.hospitalPrices=mergeRows(remapProductRows(remote.hospitalPrices,aliases),remapProductRows(incoming.hospitalPrices,aliases),(x,i)=>`${x?.hospitalName||''}::${x?.productId||i}`);
     out.monthlyClosings=mergeRows(remote.monthlyClosings,incoming.monthlyClosings,(x,i)=>String(x?.month||x?.id||`closing-${i}`)).map(closing=>Object.assign({},closing,{lines:remapProductRows(closing?.lines,aliases)}));
     out.deletedTransactionIds=[...new Set([...(remote.deletedTransactionIds||[]),...(incoming.deletedTransactionIds||[])].map(String))];
     out.transactions=mergeEventRows(remapProductRows(remote.transactions,aliases),remapProductRows(incoming.transactions,aliases),'tx').filter(row=>!out.deletedTransactionIds.includes(String(row?.id||'')));
     out.overuses=mergeEventRows(remapProductRows(remote.overuses,aliases),remapProductRows(incoming.overuses,aliases),'overuse');
-    out.history=mergeEventRows(remote.history,incoming.history,'history').slice(0,1000);
+    out.history=mergeEventRows(remote.history,incoming.history,'history');
     const remoteAudit=remote.audit||{},incomingAudit=incoming.audit||{};
     out.audit=Object.assign({},remoteAudit,incomingAudit);
     ['system','physical','result'].forEach(key=>{out.audit[key]=mergeRows(remapProductRows(remoteAudit[key],aliases),remapProductRows(incomingAudit[key],aliases),(x,i)=>String(x?.id||JSON.stringify(x)||`${key}-${i}`));});

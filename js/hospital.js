@@ -2,7 +2,7 @@ function renderHospital(){
   ensureV6State();
   ensureHospitalState();
   sortHospitalMaster();
-  byId('hospitalTable').innerHTML=state.hospitals.map((h,i)=>`<tr>
+  byId('hospitalTable').innerHTML=state.hospitals.map((h,i)=>!dkIncludesLocation(h.name)?"":`<tr>
     <td>${h.code||''}</td><td>${h.name||''}</td><td>${h.manager||''}</td>
     <td>${h.phone||''}</td><td>${h.address||''}</td><td>${h.memo||''}</td>
     <td><button class="btn small-btn" onclick="editHospital(${i})">수정</button></td>

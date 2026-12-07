@@ -6,6 +6,11 @@ const HOSPITALS = ['경북대','영대','동산','기타'];
 
 // 위치/병원 선택값은 거래처 Master를 단일 기준으로 사용한다.
 // 기존 데이터와의 호환을 위해 병원 정보가 없을 때만 기본 위치를 사용한다.
+function dkCustomer(){
+  try {return sessionStorage.getItem('dkSelectedHospital') || '';} catch {return '';}
+}
+function dkIncludesLocation(location){return !dkCustomer() || dkCustomer()===location;}
+function dkLocations(){return dkCustomer()?[dkCustomer()]:getLocations();}
 function getLocations() {
   const hospitalNames = Array.isArray(state?.hospitals)
     ? sortHospitalMaster().map(h=>String(h?.name||'').trim()).filter(Boolean)
@@ -19,7 +24,7 @@ const LEGACY_STORE_KEYS = ['daekyung_tracking_modular_v1', 'DK_STATE'];
 const LOCAL_SNAPSHOT_PREFIX = 'DK_STATE_SNAPSHOT_V12::';
 const STATE_SCHEMA_VERSION = 13;
 
-function today() { return new Date().toISOString().slice(0,10); }
+function today() { return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date()); }
 function money(n) { return Number(n||0).toLocaleString('ko-KR'); }
 function qty(n) { return Number(n||0).toLocaleString('ko-KR'); }
 function byId(id) { return document.getElementById(id); }
@@ -174,7 +179,12 @@ function saveState(reason='auto') {
     return false;
   }
 }
-function addHistory(type, content, count=1) { state.history.unshift({time:new Date().toLocaleString('ko-KR'), type, content, count}); state.history=state.history.slice(0,300); saveState('history'); }
+function recordHistory(type, content, count, details) {
+  const now=new Date();
+  state.history.unshift({id:createEventId('history'),time:now.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),createdAt:now.toISOString(),
+    type, content, count, details:details ? clone(details) : undefined});
+}
+function addHistory(type, content, count=1, details) { recordHistory(type,content,count,details); saveState('history'); }
 function resetCounts(){
   const inventoryRows=(state.products||[]).reduce((sum,p)=>sum+Object.values(p.stock||{}).filter(cell=>Object.values(cell||{}).some(v=>Number(v||0)!==0)).length,0);
   const pricedProducts=(state.products||[]).filter(p=>Number(p.purchasePrice||0)||Number(p.defaultSalePrice||p.salePrice||0)||Object.values(p.salePrices||{}).some(v=>Number(v||0))).length;
@@ -222,7 +232,7 @@ async function resetInventory(){return confirmAndCommitReset('재고 등록자�
 async function resetHospitals(){return confirmAndCommitReset('거래처 Master 초기화','reset-hospitals',()=>{state.hospitals=[];state.hospitalPrices=[];});}
 async function resetPrices(){return confirmAndCommitReset('단가관리 초기화','reset-prices',()=>{(state.products||[]).forEach(p=>{p.purchasePrice=0;p.defaultSalePrice=0;p.salePrice=0;p.salePrices={};});state.hospitalPrices=[];});}
 function exportBackup() { download(`daekyung_backup_v11_${today()}.json`, JSON.stringify(state,null,2), 'application/json;charset=utf-8'); }
-function restoreBackup(evt) { const f=evt.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ try{state=migrateState(JSON.parse(r.result)); saveState('restore'); location.reload();}catch(e){alert('JSON 파일을 확인하세요.')} }; r.readAsText(f); }
+function restoreBackup(evt) { const f=evt.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ try{state=migrateState(JSON.parse(r.result)); recordHistory('JSON 복원',f.name,1); saveState('restore'); location.reload();}catch(e){alert('JSON 파일을 확인하세요.')} }; r.readAsText(f); }
 function pageDraftKey(){ return 'DK_FORM_DRAFT_V10::' + location.pathname.split('/').pop(); }
 function rememberLastPage(){ try{ localStorage.setItem('DK_LAST_PAGE_V10', location.pathname.split('/').pop() || 'index.html'); }catch(e){} }
 function getLastPage(){ try{return localStorage.getItem('DK_LAST_PAGE_V10') || 'index.html';}catch(e){return 'index.html';} }
@@ -252,7 +262,7 @@ function showAutosaveStatus(){
 window.addEventListener('beforeunload',saveCurrentPageDraft);
 function productByName(name) { return state.products.find(p=>p.name===name); }
 function productById(id) { return state.products.find(p=>p.id===id); }
-function productOptions(select, includeAll=false) { if(!select) return; select.innerHTML=(includeAll?'<option value="">전체</option>':'')+state.products.map(p=>`<option value="${p.id}">${p.name}</option>`).join(''); }
+function productOptions(select, includeAll=false) { if(!select) return; select.innerHTML=(includeAll?'<option value="">전체</option>':'')+state.products.filter(p=>select.id!=='mProd'||p.active!==false).map(p=>`<option value="${dkText(p.id)}">${dkText(dkUpn(p)+' · '+p.name)}</option>`).join(''); }
 function categoryOptions(select, includeAll=true) { if(!select) return; const cats=[...new Set(state.products.map(p=>p.category||'미분류'))].sort(); select.innerHTML=(includeAll?'<option value="">전체</option>':'')+cats.map(c=>`<option value="${c}">${c}</option>`).join(''); }
 function locationOptions(select, includeAll=false) { if(!select) return; select.innerHTML=(includeAll?'<option value="">전체</option>':'')+getLocations().map(l=>`<option value="${l}">${l}</option>`).join(''); }
 function refillOptions(select,fill,includeAll=false){
@@ -336,7 +346,7 @@ document.addEventListener('DOMContentLoaded',()=>setTimeout(initSearchableLocati
 function refreshCurrentPageFromState(){
   refillOptions(byId('mLoc'),locationOptions);
   refillOptions(byId('oLoc'),locationOptions);
-  refillOptions(byId('invLoc'),locationOptions);
+  refillOptions(byId('invLoc'),locationOptions,true);
   refillOptions(byId('mProd'),productOptions);
   refillOptions(byId('oProd'),productOptions);
   refillOptions(byId('hpHospital'),hospitalOptions,true);
@@ -431,13 +441,13 @@ function inventorySummary() {
     }
   });
 
-  totalOver = state.overuses.filter(o => o.status !== '정리완료').reduce((a,o) => a + Number(o.qty || 0), 0);
+  totalOver = state.overuses.filter(o => o.status === '미정리').reduce((a,o) => a + Number(o.qty || 0), 0);
   return {totalStock,totalCurrent,totalUse,totalOver,loc};
 }
 function monthlyPeriodSummary(month){
   const selected=/^\d{4}-\d{2}$/.test(month||'')?month:today().slice(0,7);
   const [year,mon]=selected.split('-').map(Number),start=`${selected}-01`,end=`${selected}-${String(new Date(year,mon,0).getDate()).padStart(2,'0')}`;
-  const locations=getLocations(),loc=Object.fromEntries(locations.map(l=>[l,{stock:0,current:0,in:0,use:0,prepaid:0,recovery:0}]));
+  const locations=dkLocations(),loc=Object.fromEntries(locations.map(l=>[l,{stock:0,current:0,in:0,use:0,prepaid:0,recovery:0}]));
   let totalStock=0,totalCurrent=0,totalUse=0,totalOver=0,salesAmount=0,cost=0,transactionCount=0,unpricedItems=0;
   const byLocationValue=Object.fromEntries(locations.map(l=>[l,0]));
   state.products.forEach(p=>{
@@ -451,7 +461,7 @@ function monthlyPeriodSummary(month){
     });
     if(hasClosing&&purchasePrice(p)<=0)unpricedItems++;
   });
-  const periodTransactions=(state.transactions||[]).filter(t=>t.date>=start&&t.date<=end);
+  const periodTransactions=(state.transactions||[]).filter(t=>dkIncludesLocation(t.location)&&t.date>=start&&t.date<=end);
   transactionCount=periodTransactions.length;
   periodTransactions.forEach(t=>{
     const q=Number(t.qty||0),target=loc[t.location];
@@ -460,8 +470,13 @@ function monthlyPeriodSummary(month){
     if(t.type==='선납'&&target)target.prepaid+=q;
     if(t.type==='회수'&&target)target.recovery+=q;
   });
-  totalOver=(state.overuses||[]).filter(o=>o.date>=start&&o.date<=end&&o.status!=='정리완료').reduce((a,o)=>a+Number(o.qty||0),0);
-  const closed=monthlyClosingFor(selected);
+  totalOver=(state.overuses||[]).filter(o=>dkIncludesLocation(o.location)&&o.date>=start&&o.date<=end&&o.status==='미정리').reduce((a,o)=>a+Number(o.qty||0),0);
+  let closed=monthlyClosingFor(selected);
+  if(closed && dkCustomer()){
+    const lines=(closed.lines||[]).filter(row=>dkIncludesLocation(row.location));
+    const sum=key=>lines.reduce((n,row)=>n+Number(row[key]||0),0);
+    closed={...closed,lines,transactionCount:periodTransactions.length,summary:{closingQty:sum('closingQty'),salesAmount:sum('salesAmount'),cost:sum('cost'),margin:sum('margin')},issues:[]};
+  }
   if(closed){
     const closedLoc=Object.fromEntries(locations.map(l=>[l,{stock:0,current:0,in:0,use:0,prepaid:0,recovery:0}])),closedValues=Object.fromEntries(locations.map(l=>[l,0]));
     (closed.lines||[]).forEach(row=>{if(!closedLoc[row.location])closedLoc[row.location]={stock:0,current:0,in:0,use:0,prepaid:0,recovery:0};const x=closedLoc[row.location];x.stock+=Number(row.openingQty||0);x.current+=Number(row.closingQty||0);x.in+=Number(row.incomingQty||0);x.use+=Number(row.useQty||0);x.prepaid+=Number(row.prepaidQty||0);x.recovery+=Number(row.recoveryQty||0);closedValues[row.location]=(closedValues[row.location]||0)+Number(row.inventoryValue||0);});
@@ -475,18 +490,18 @@ function salePrice(p, hospital) { return Number((p.salePrices||{})[hospital] || 
 function purchasePrice(p) { return Number(p.purchasePrice||0); }
 function readWorkbook(file, cb) { const reader=new FileReader(); reader.onload=e=>{ try{const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'}); const ws=wb.Sheets[wb.SheetNames[0]]; cb(XLSX.utils.sheet_to_json(ws,{defval:''}));}catch(error){console.error('Excel read failed',error);alert('엑셀 파일을 읽지 못했습니다. 업로드 샘플 양식인지 확인하세요.');} }; reader.onerror=()=>alert('엑셀 파일을 읽지 못했습니다.'); reader.readAsArrayBuffer(file); }
 function updateNav() { const page=location.pathname.split('/').pop()||'index.html'; document.querySelectorAll('.page-link').forEach(a=>{ if((a.getAttribute('href')||'').split('?')[0]===page) a.classList.add('active'); }); }
-const DK_PAGE_VERSION='1243';
+const DK_PAGE_VERSION='20261207';
 const DK_MENU_DEFS=[
-  ['dashboard','Dashboard','index.html'],['transactions','거래관리','transaction.html'],['inventory','재고관리','inventory.html'],
+  ['dashboard','Dashboard','index.html'],['transactions','입출고 직접 입력','transaction.html'],['inventory','재고관리','inventory.html'],['pending','미정리 재고관리','pending.html'],['expiry','유효기간 관리','expiry.html'],
   ['products','품목 Master','master.html'],['hospitals','거래처 Master','hospital.html'],['hospitalPrices','병원별 판매단가','hospital_price.html'],
-  ['prices','단가관리','price.html'],['monthlyClose','월별 마감','monthly_close.html'],['reports','보고서','report.html'],['audit','재고 감사','audit.html'],['settings','환경설정','settings.html']
+  ['prices','단가관리','price.html'],['uploads','엑셀 업로드','uploads.html'],['history','이력 관리','history.html'],['monthlyClose','월별 마감','monthly_close.html'],['reports','보고서','report.html'],['audit','재고 감사','audit.html'],['settings','환경설정','settings.html']
 ];
 const DK_ROLE_LABELS={admin:'관리자',inventory:'재고담당',sales:'영업담당',viewer:'조회전용'};
 const DK_DEFAULT_ROLE_ACCESS={
-  admin:['dashboard','transactions','inventory','products','hospitals','hospitalPrices','prices','monthlyClose','reports','audit','settings'],
-  inventory:['dashboard','transactions','inventory','products','hospitals','monthlyClose','reports','audit'],
-  sales:['dashboard','transactions','inventory','hospitals','hospitalPrices','prices','monthlyClose','reports'],
-  viewer:['dashboard','inventory','reports']
+  admin:['dashboard','transactions','inventory','pending','expiry','uploads','history','products','hospitals','hospitalPrices','prices','monthlyClose','reports','audit','settings'],
+  inventory:['dashboard','transactions','inventory','pending','expiry','uploads','history','products','hospitals','monthlyClose','reports','audit'],
+  sales:['dashboard','transactions','inventory','pending','expiry','uploads','history','hospitals','hospitalPrices','prices','monthlyClose','reports'],
+  viewer:['dashboard','inventory','reports','expiry']
 };
 const DK_MENU_ICONS={dashboard:'📊',transactions:'🧾',inventory:'📦',products:'📁',hospitals:'🏥',hospitalPrices:'🏷️',prices:'💰',monthlyClose:'🗓️',reports:'📈',audit:'🔍',settings:'⚙️'};
 function ensureNavigationMenu(){
@@ -496,6 +511,7 @@ function ensureNavigationMenu(){
     if(!link){link=document.createElement('a');link.className='page-link';nav.appendChild(link);}
     link.href=`${href}?v=${DK_PAGE_VERSION}`;
     link.textContent=`${DK_MENU_ICONS[key]||''} ${label}`.trim();
+    link.classList.toggle('active',currentMenuKey()===key);
   });
   DK_MENU_DEFS.forEach(([, ,href])=>{const link=[...nav.querySelectorAll('.page-link')].find(a=>(a.getAttribute('href')||'').split('?')[0].toLowerCase()===href);if(link)nav.appendChild(link);});
 }
@@ -530,7 +546,7 @@ async function commonInit() {
   ensureNavigationMenu();
   updateNav();
   rememberLastPage();
-  const rf=byId('restoreFile'); if(rf) rf.onchange=restoreBackup;
+  const rf=byId('restoreFile'); if(rf) rf.onchange=event=>{if(typeof dkDashboardCanBackup!=='function'||dkDashboardCanBackup())restoreBackup(event);};
   installCloudControls();
   if(window.DKCloud){
     try{
@@ -691,7 +707,7 @@ function getHospitalPrice(productId, hospitalName){
   const row = state.hospitalPrices.find(x=>x.productId===productId && x.hospitalName===hospitalName);
   if(row) return Number(row.salePrice||0);
   const p = productById(productId);
-  return Number(p?.defaultSalePrice || p?.salePrice || p?.salePrices?.['기타'] || 0);
+  return Number(p?.defaultSalePrice ?? p?.salePrice ?? p?.salePrices?.['기타'] ?? 0);
 }
 function setHospitalPrice(productId, hospitalName, salePrice){
   ensureV6State();
@@ -707,6 +723,6 @@ function salePrice(p, hospital){
   return getHospitalPrice(p.id, hospital || '기타');
 }
 function defaultSalePrice(p){
-  return Number(p?.defaultSalePrice || p?.salePrice || p?.salePrices?.['기타'] || 0);
+  return Number(p?.defaultSalePrice ?? p?.salePrice ?? p?.salePrices?.['기타'] ?? 0);
 }
 document.addEventListener('DOMContentLoaded',()=>{ ensureV6State(); setupAutoDraft(); rememberLastPage(); });

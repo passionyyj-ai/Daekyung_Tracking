@@ -8,10 +8,14 @@ function resetManualTxForm(){
   editingTransactionId='';
   byId('mDate').value=today();
   byId('mLoc').selectedIndex=0;
+  if(dkCustomer())byId('mLoc').value=dkCustomer();
   byId('mType').value='입고';
   byId('mProd').value='';
   byId('mQty').value=1;
   byId('mMemo').value='';
+  byId('mLot').value='';
+  byId('mExpiry').value='';
+  dkRefreshTransactionLots();
   const saveButton=byId('manualTxSaveBtn');
   if(saveButton)saveButton.textContent='등록';
   byId('manualTxCancelBtn')?.classList.add('hidden');
@@ -44,14 +48,18 @@ function addManualTx(){
   const now=new Date().toISOString();
   const tx = {
     date: byId('mDate').value || today(),
-    location: byId('mLoc').value,
+    location: dkCustomer() || byId('mLoc').value,
     type: byId('mType').value,
     productId: byId('mProd').value,
-    qty: parseNumber(byId('mQty').value),
+    qty: Number(byId('mQty').value),
+    lotNo: byId('mLot').value.trim(),
+    expiryDate: byId('mExpiry').value,
     memo: byId('mMemo').value.trim(),
     updatedAt:now
   };
-  if(!tx.productId || !tx.qty) return alert('품목과 수량을 확인하세요.');
+  if(!productById(tx.productId) || !getLocations().includes(tx.location) || !dkISO(tx.date) || !Number.isSafeInteger(tx.qty) || tx.qty<=0) return alert('날짜, 위치, 품목과 수량을 확인하세요.');
+  if(tx.expiryDate && !tx.lotNo) return alert('유효기간을 입력할 때는 LOT를 입력하세요.');
+  if(productById(tx.productId).active===false && !editingTransactionId) return alert('사용 중지 품목입니다.');
   if(!ensureMonthOpen(tx.date,editingTransactionId?'거래를 수정':'거래를 등록'))return;
   if(tx.type === '선납' && tx.location === '사무실') return alert('선납은 병원에 재고가 입고되는 거래입니다. 위치를 병원으로 선택하세요.');
   if(tx.type === '회수' && tx.location === '사무실') return alert('회수는 병원 재고를 사무실로 회수하는 거래입니다. 위치를 병원으로 선택하세요.');
@@ -62,14 +70,15 @@ function addManualTx(){
     if(!confirmManualTxStock(tx,state.transactions[index]))return;
     tx.id=state.transactions[index].id;
     tx.createdAt=state.transactions[index].createdAt||now;
-    state.transactions[index]=Object.assign({},state.transactions[index],tx);
-    addHistory('거래수정', `${tx.location} ${tx.type}`, 1);
+    const before=state.transactions[index];
+    state.transactions[index]=Object.assign({},before,tx);
+    addHistory('거래수정', `${productById(tx.productId).name} / ${tx.location} / ${tx.type}`, 1,{before,after:state.transactions[index]});
   }else{
     if(!confirmManualTxStock(tx))return;
     tx.id=createEventId('tx');
     tx.createdAt=now;
     state.transactions.unshift(tx);
-    addHistory('거래등록', `${tx.location} ${tx.type}`, 1);
+    addHistory('거래등록', `${productById(tx.productId).name} / ${tx.location} / ${tx.type}`, 1,{after:tx});
   }
   resetManualTxForm();
   renderTx();
@@ -78,12 +87,16 @@ function editTransaction(id){
   const tx=state.transactions.find(row=>String(row.id)===String(id));
   if(!tx)return alert('수정할 거래를 찾을 수 없습니다.');
   if(!ensureMonthOpen(tx.date,'거래를 수정'))return;
-  if(tx.type==='과사용')return alert('과사용 거래는 아래 과사용 관리에서 처리하세요.');
+  if(tx.type==='과사용'||tx.overuseId)return alert('미정리 재고관리에서 처리한 거래입니다.');
   editingTransactionId=String(tx.id);
   byId('mDate').value=tx.date||today();
   byId('mLoc').value=tx.location||'';
   byId('mType').value=tx.type||'입고';
+  if(![...byId('mProd').options].some(option=>option.value===tx.productId))byId('mProd').add(new Option(productById(tx.productId)?.name||tx.productId,tx.productId));
   byId('mProd').value=tx.productId||'';
+  byId('mLot').value=dkLot(tx);
+  byId('mExpiry').value=tx.expiryDate||'';
+  dkRefreshTransactionLots();
   byId('mQty').value=Number(tx.qty||1);
   byId('mMemo').value=tx.memo||'';
   byId('manualTxSaveBtn').textContent='수정 저장';
@@ -98,23 +111,23 @@ function deleteTransaction(id){
   if(index<0)return alert('삭제할 거래를 찾을 수 없습니다.');
   const tx=state.transactions[index];
   if(!ensureMonthOpen(tx.date,'거래를 삭제'))return;
-  if(tx.type==='과사용')return alert('과사용 거래는 아래 과사용 관리에서 처리하세요.');
+  if(tx.type==='과사용'||tx.overuseId)return alert('미정리 재고관리에서 처리한 거래입니다.');
   const product=productById(tx.productId);
   if(!confirm(`${tx.date||''} / ${tx.location||''} / ${product?.name||tx.productId||''} 거래를 삭제할까요?\n삭제하면 재고에도 즉시 반영됩니다.`))return;
   state.transactions.splice(index,1);
   if(!Array.isArray(state.deletedTransactionIds))state.deletedTransactionIds=[];
   if(tx.id&&!state.deletedTransactionIds.includes(String(tx.id)))state.deletedTransactionIds.push(String(tx.id));
-  addHistory('거래삭제',`${tx.location||''} ${tx.type||''}`,1);
+  addHistory('거래삭제',`${product?.name||tx.productId} / ${tx.location} / ${tx.type}`,1,{before:tx});
   if(String(editingTransactionId)===String(id))resetManualTxForm();
   renderTx();
 }
 function transactionDuplicateSignature(tx){
-  return [tx.date||'',tx.location||'',tx.type||'',tx.productId||'',Number(tx.qty||0),tx.memo||''].join('\u001f');
+  return [tx.date||'',tx.location||'',tx.type||'',tx.productId||'',Number(tx.qty||0),dkLot(tx),tx.memo||''].join('\u001f');
 }
 function removeDuplicateTransactions(){
   const seen=new Set(),duplicates=[];
   state.transactions.forEach(tx=>{
-    if(tx.type==='과사용')return;
+    if(tx.type==='과사용'||tx.overuseId||isMonthClosed(tx.date))return;
     const signature=transactionDuplicateSignature(tx);
     if(seen.has(signature))duplicates.push(tx);else seen.add(signature);
   });
@@ -127,17 +140,41 @@ function removeDuplicateTransactions(){
   addHistory('중복거래정리','동일 거래 중복 제거',duplicates.length);
   renderTx();
 }
-function addOveruse(){ const now=new Date().toISOString(),o={id:createEventId('overuse'),status:'미정리',date:byId('oDate').value||today(),location:byId('oLoc').value,productId:byId('oProd').value,qty:parseNumber(byId('oQty').value),memo:byId('oMemo').value,createdAt:now,updatedAt:now}; if(!ensureMonthOpen(o.date,'과사용을 등록'))return; state.overuses.unshift(o); state.transactions.unshift({...o,id:createEventId('tx'),overuseId:o.id,source:'overuse',type:'과사용'}); addHistory('과사용',o.memo||'과사용 임시 반영',1); renderTx(); }
-function closeOveruse(i){ if(!ensureMonthOpen(state.overuses[i]?.date,'과사용을 정리'))return; state.overuses[i].status='정리완료'; addHistory('과사용정리',state.overuses[i].memo||'',1); renderTx(); }
+const dkTxHeadings=['일자','위치','구분','UPN','제품명','LOT','유효기간','수량','판매단가','거래금액','재고반영','비고'];
+function dkFilteredTransactions(){
+  const start=byId('txFrom').value,end=byId('txTo').value,query=byId('txQuery').value;
+  return state.transactions.filter(t=>dkIncludesLocation(t.location)&&(!start||t.date>=start)&&(!end||t.date<=end)&&dkMatches(productById(t.productId),query))
+    .slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+}
+function dkTransactionValues(t, catalog){
+  const p=productById(t.productId);
+  return [t.date,t.location,t.type==='과사용'?'미정리 임시 차감':t.type,dkUpn(p)||t.productId,p?.name,dkLot(t),
+    catalog.get(dkLotKey(t.productId,dkLot(t))) ?? t.expiryDate,t.qty,txSalePrice(t),txAmount(t),txImpactText(t),t.memo];
+}
 function renderTx(){
-  byId('txTable').innerHTML=state.transactions.slice(0,300).map(t=>{
-    const p=productById(t.productId);
-    const sale=txSalePrice(t);
-    const amount=txAmount(t);
-    const actions=t.type==='과사용'?'<span class="hint">과사용 관리</span>':`<div class="tx-row-actions"><button class="btn small-btn" onclick="editTransaction('${t.id}')">수정</button><button class="btn small-btn danger" onclick="deleteTransaction('${t.id}')">삭제</button></div>`;
-    return `<tr><td>${t.date}</td><td>${t.location}</td><td>${t.type}</td><td>${p?.id||t.productId||''}</td><td>${p?.name||''}</td><td>${qty(t.qty)}</td><td>${money(sale)}</td><td>${money(amount)}</td><td>${txImpactText(t)}</td><td>${t.memo||''}</td><td>${actions}</td></tr>`;
-  }).join('')||'<tr><td colspan="11" class="empty">거래 내역이 없습니다.</td></tr>';
-  byId('overuseTable').innerHTML=state.overuses.map((o,i)=>{ const p=productById(o.productId); return `<tr><td>${o.status}</td><td>${o.date}</td><td>${o.location}</td><td>${p?.id||o.productId||''}</td><td>${p?.name||''}</td><td>${qty(o.qty)}</td><td>${o.memo||''}</td><td>${o.status==='정리완료'?'':`<button class="btn small-btn" onclick="closeOveruse(${i})">정리완료</button>`}</td></tr>`; }).join('')||'<tr><td colspan="8" class="empty">과사용 내역이 없습니다.</td></tr>';
+  const catalog=dkExpiryCatalog();
+  const page=dkPage('tx',dkFilteredTransactions(),renderTx);
+  byId('txTable').innerHTML=page.map((t,i)=>{
+    const actions=t.type==='과사용'||t.overuseId?'<a href="pending.html">미정리 재고관리</a>':
+      '<button type="button" class="btn" data-edit="'+i+'">수정</button> <button type="button" class="btn danger" data-delete="'+i+'">삭제</button>';
+    return '<tr>'+dkTransactionValues(t,catalog).map((v,j)=>'<td>'+dkText(j===7?qty(v)+' EA':j===8||j===9?money(v)+'원':v)+'</td>').join('')+'<td>'+actions+'</td></tr>';
+  }).join('')||'<tr><td colspan="13" class="empty">거래 내역이 없습니다.</td></tr>';
+  byId('txTable').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editTransaction(page[b.dataset.edit].id));
+  byId('txTable').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>deleteTransaction(page[b.dataset.delete].id));
+  dkRefreshTransactionLots();
+}
+function dkFilterTransactions(){byId('txPages').dataset.page=1;renderTx();}
+function dkResetTransactions(){['txFrom','txTo','txQuery'].forEach(id=>byId(id).value='');dkFilterTransactions();}
+function dkExportTransactions(){
+  const catalog=dkExpiryCatalog();
+  dkExcel('입출고 내역',dkTxHeadings,dkFilteredTransactions().map(t=>dkTransactionValues(t,catalog)));
+}
+function dkRefreshTransactionLots(fill=false){
+  const id=byId('mProd').value,loc=byId('mLoc').value,type=byId('mType').value;
+  const source=type==='선납'?'사무실':loc;
+  const lots=[...new Set(dkLotRows().filter(r=>r.productId===id&&r.lot&&r.location===source&&r.count>0).map(r=>r.lot))];
+  byId('mLotOptions').innerHTML=lots.map(lot=>'<option value="'+dkText(lot)+'"></option>').join('');
+  if(fill)byId('mExpiry').value=dkExpiryCatalog().get(dkLotKey(id,byId('mLot').value.trim()))||'';
 }
 function handleTxUpload(e){
   const file = e.target.files[0];
@@ -175,7 +212,11 @@ function handleTxUpload(e){
     renderTx();
   });
 }
-document.addEventListener('DOMContentLoaded',()=>{ byId('mDate').value=today(); byId('oDate').value=today(); locationOptions(byId('mLoc')); locationOptions(byId('oLoc')); productOptions(byId('mProd')); productOptions(byId('oProd')); if(!editingTransactionId)byId('mProd').value=''; renderTx(); });
+document.addEventListener('DOMContentLoaded',()=>{
+  byId('mDate').value=today();locationOptions(byId('mLoc'));productOptions(byId('mProd'));byId('mProd').value='';
+  for(const id of ['mProd','mLoc','mType','mLot'])byId(id).addEventListener('change',()=>dkRefreshTransactionLots(true));
+  renderTx();
+});
 
 
 // 품목명 검색 팝업: 카테고리 필터 + 품목명 LIKE(부분 일치) 검색
@@ -209,24 +250,25 @@ function renderProductSearchResults(){
   const category = byId('psCat')?.value || '';
   const keyword = normalizeSearchText(byId('psKeyword')?.value || '');
   const rows = state.products
+    .filter(p => p.active!==false)
     .filter(p => !category || (p.category || '미분류') === category)
-    .filter(p => !keyword || normalizeSearchText(p.name).includes(keyword) || normalizeSearchText(p.category).includes(keyword))
+    .filter(p => !keyword || dkMatches(p,keyword) || normalizeSearchText(p.category).includes(keyword))
     .sort((a,b) => String(a.category||'').localeCompare(String(b.category||''), 'ko') || String(a.name||'').localeCompare(String(b.name||''), 'ko'))
     .slice(0, 300);
 
   tbody.innerHTML = rows.map(p => `
     <tr class="click-row" ondblclick="selectProductFromPopup('${p.id}')">
       <td><button type="button" class="btn small-btn primary" onclick="selectProductFromPopup('${p.id}')">선택</button></td>
-      <td>${p.id}</td>
-      <td>${p.category || '미분류'}</td>
-      <td>${p.name}</td>
+      <td>${dkText(dkUpn(p))}</td>
+      <td>${dkText(p.category || '미분류')}</td>
+      <td>${dkText(p.name)}</td>
       <td>${qty(currentQty(p))}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="empty">검색 결과가 없습니다.</td></tr>';
 }
 
 function selectProductFromPopup(productId){
   const select = byId(activeProductSelectId);
-  if(select) select.value = productId;
+  if(select){select.value=productId;select.dispatchEvent(new Event('change'));}
   closeProductSearchPopup();
 }
 

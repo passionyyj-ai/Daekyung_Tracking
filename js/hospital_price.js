@@ -5,7 +5,7 @@ function getQueryParam(name){
 }
 function renderHospitalPrice(){
   ensureV6State();
-  const hospital = byId('hpHospital').value;
+  const hospital = dkCustomer() || byId('hpHospital').value;
   const category = byId('hpCategory').value;
   const keyword = String(byId('hpKeyword').value||'').toLowerCase().trim();
   const selectedProductId = getQueryParam('productId');

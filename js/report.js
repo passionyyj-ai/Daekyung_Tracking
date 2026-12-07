@@ -6,7 +6,7 @@ function deltaRate(current,previous){if(!previous)return current?100:0;return ((
 function deltaText(current,previous,unit=''){const d=current-previous,r=deltaRate(current,previous),arrow=d>0?'▲':d<0?'▼':'―';return `${arrow} ${money(Math.abs(d))}${unit} (${Math.abs(r).toFixed(1)}%)`;}
 function deltaClass(current,previous,reverse=false){const better=reverse?current<previous:current>previous;return current===previous?'neutral':better?'up':'down';}
 function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function closingQtyForProduct(product,end){return getLocations().reduce((sum,location)=>{const base=Number(stockCell(product,location).stock||0);const effect=(state.transactions||[]).filter(t=>t.productId===product.id&&String(t.date||'')<=end).reduce((a,t)=>a+transactionEffectForLocation(t,location),0);return sum+base+effect;},0);}
+function closingQtyForProduct(product,end){return dkLocations().reduce((sum,location)=>{const base=Number(stockCell(product,location).stock||0);const effect=(state.transactions||[]).filter(t=>t.productId===product.id&&String(t.date||'')<=end).reduce((a,t)=>a+transactionEffectForLocation(t,location),0);return sum+base+effect;},0);}
 function reportPerformance(summary){
   const hospitals={},products={};
   summary.transactions.forEach(t=>{

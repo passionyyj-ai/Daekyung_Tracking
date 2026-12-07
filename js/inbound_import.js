@@ -86,6 +86,7 @@ function existingInboundKeys(){
   return new Set((state.transactions||[]).map(tx=>tx.inboundSourceKey||tx.sourceKey||'').filter(Boolean));
 }
 function inboundRowStatus(row,existingKeys=existingInboundKeys()){
+  if(dkCustomer())return {key:'invalid',label:'사무실 입고는 전체에서 등록'};
   const group=groupForInboundRow(row);
   if(!row.qty)return {key:'invalid',label:'수량 없음'};
   if(!row.date)return {key:'invalid',label:'일자 없음'};

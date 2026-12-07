@@ -10,7 +10,7 @@ function closeMonthRange(month){
 function closeUser(){return window.DKCloud?.status?.profile?.username||window.DKCloud?.status?.profile?.display_name||'관리자';}
 function closeUserRole(){return window.DKCloud?.status?.profile?.role||'admin';}
 function priceForClosing(product,location){return location==='사무실'?0:Number(getHospitalPrice(product.id,location)||0);}
-function buildMonthlyClosing(month,locationFilter=byId('closeLocation')?.value||''){
+function buildMonthlyClosing(month,locationFilter=dkCustomer()||byId('closeLocation')?.value||''){
   const {start,end}=closeMonthRange(month),locations=getLocations(),lines=[],issues=[];
   const monthTx=(state.transactions||[]).filter(t=>t.date>=start&&t.date<=end);
   const targetLocations=locationFilter?[locationFilter]:locations;
@@ -41,11 +41,11 @@ function buildMonthlyClosing(month,locationFilter=byId('closeLocation')?.value||
   }));
   (state.overuses||[]).filter(o=>o.date>=start&&o.date<=end&&o.status!=='정리완료').forEach(o=>issues.push({level:'danger',message:`${o.location} / ${productById(o.productId)?.name||o.productId}: 미정리 과사용이 남아 있습니다.`}));
   const sum=key=>lines.reduce((total,row)=>total+Number(row[key]||0),0);
-  return {id:`monthly-close-${month}`,month,status:'preview',createdAt:new Date().toISOString(),transactionCount:monthTx.length,lines,issues,summary:{closingQty:sum('closingQty'),inventoryValue:sum('inventoryValue'),salesAmount:sum('salesAmount'),cost:sum('cost'),margin:sum('margin')}};
+  return {id:`monthly-close-${month}`,month,status:'preview',createdAt:new Date().toISOString(),transactionCount:monthTx.filter(t=>!locationFilter||t.location===locationFilter).length,lines,issues,summary:{closingQty:sum('closingQty'),inventoryValue:sum('inventoryValue'),salesAmount:sum('salesAmount'),cost:sum('cost'),margin:sum('margin')}};
 }
 function currentClosingView(){
-  const month=selectedCloseMonth(),saved=monthlyClosingFor(month),filter=byId('closeLocation')?.value||'';
-  if(saved){const view=clone(saved);if(filter)view.lines=(view.lines||[]).filter(row=>row.location===filter);return view;}
+  const month=selectedCloseMonth(),saved=monthlyClosingFor(month),filter=dkCustomer()||byId('closeLocation')?.value||'';
+  if(saved){const view=clone(saved);if(filter){view.lines=(view.lines||[]).filter(row=>row.location===filter);view.summary=Object.fromEntries(Object.keys(view.summary||{}).map(k=>[k,view.lines.reduce((sum,r)=>sum+Number(r[k]||0),0)]));view.transactionCount=state.transactions.filter(t=>t.location===filter&&t.date?.startsWith(month)).length;view.issues=(view.issues||[]).filter(i=>i.message?.startsWith(filter+' /'));}return view;}
   return buildMonthlyClosing(month);
 }
 function closeStatusText(view){return view.status==='closed'?`마감 완료 · ${view.closedBy||''} · ${String(view.closedAt||'').replace('T',' ').slice(0,16)}`:'마감 전 미리보기';}
@@ -62,6 +62,7 @@ function renderMonthlyClose(){
 }
 function previewMonthlyClose(){renderMonthlyClose();}
 function commitMonthlyClose(){
+  if(dkCustomer())return alert('전체를 선택한 뒤 월 마감을 변경하세요.');
   const month=selectedCloseMonth();if(monthlyClosingFor(month))return alert('이미 마감된 월입니다.');
   const previous=(state.monthlyClosings||[]).find(row=>row.month===month);
   const preview=buildMonthlyClosing(month,'');
@@ -71,6 +72,7 @@ function commitMonthlyClose(){
   state.monthlyClosings=(state.monthlyClosings||[]).filter(row=>row.month!==month);state.monthlyClosings.unshift(preview);addHistory('월마감',`${month} 월 마감`,preview.transactionCount);renderMonthlyClose();
 }
 function reopenMonthlyClose(){
+  if(dkCustomer())return alert('전체를 선택한 뒤 월 마감을 변경하세요.');
   if(closeUserRole()!=='admin')return alert('월 마감 재오픈은 관리자만 할 수 있습니다.');
   const month=selectedCloseMonth(),row=monthlyClosingFor(month);if(!row)return alert('마감된 월이 아닙니다.');
   const reason=prompt(`${month} 마감을 재오픈하는 사유를 입력하세요.`,'');if(!reason?.trim())return alert('재오픈 사유가 필요합니다.');

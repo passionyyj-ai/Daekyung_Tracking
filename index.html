@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard - 대경 Tracking</title>
   <link rel="stylesheet" href="css/style.css?v=1243">
-</head>
+<link rel="stylesheet" href="css/customer.css?v=20261207b"><script src="js/xlsx.full.min.js?v=1234"></script></head>
 <body class="dashboard-page">
 <div class="app">
   <aside class="side">
@@ -34,6 +34,7 @@
       <div class="actions"></div>
     </div>
 
+    <div class="dk-actions dk-dashboard-tools"><span>최종 업데이트 <strong id="dkUpdated">—</strong></span><button class="btn" type="button" data-dashboard-backup hidden onclick="dkDashboardBackup()">JSON 백업</button><button class="btn" type="button" data-dashboard-backup hidden onclick="dkDashboardRestore()">JSON 복원</button><input id="restoreFile" type="file" accept=".json" class="hidden" onchange="restoreBackup(event)"><details class="dk-download"><summary class="btn primary">내려받기</summary><div><button class="btn" onclick="window.print()">인쇄 · PDF 저장</button><button class="btn" onclick="dkDashboardExcel()">엑셀 다운로드</button><button class="btn" onclick="dkDashboardHtml()">HTML 다운로드</button></div></details></div>
     <section class="dashboard-content executive-dashboard">
       <div class="dashboard-period-card">
         <div class="period-control">
@@ -46,7 +47,8 @@
         </div>
       </div>
 
-      <div class="executive-kpi-grid">
+      <div class="dk-metrics" id="dkDashboardMetrics"></div>
+<div class="executive-kpi-grid">
         <article class="executive-kpi kpi-blue">
           <div class="kpi-icon">₩</div>
           <div class="kpi-copy"><span>월말 총 재고금액</span><strong id="kpiInventoryValue">0원</strong><small id="inventoryValueDelta">전월 대비 -</small></div>
@@ -100,7 +102,7 @@
       <div class="dashboard-detail-grid">
         <article class="dashboard-panel recent-panel">
           <div class="panel-heading"><div><span class="eyebrow">RECENT</span><h3>최근 거래</h3></div><a class="panel-link" href="transaction.html">전체 보기</a></div>
-          <div class="table-wrap auto"><table><thead><tr><th>일자</th><th>위치</th><th>구분</th><th>품목명</th><th>수량</th><th>비고</th></tr></thead><tbody id="recentTx"></tbody></table></div>
+          <div class="table-wrap auto"><table><thead><tr><th>일자</th><th>위치</th><th>구분</th><th>품목명</th><th>LOT</th><th>수량</th><th>비고</th></tr></thead><tbody id="recentTx"></tbody></table></div>
         </article>
         <article class="dashboard-panel location-panel">
           <div class="panel-heading"><div><span class="eyebrow">LOCATION</span><h3>위치별 재고 현황</h3></div></div>
@@ -111,13 +113,15 @@
       <span class="hidden" id="kpiStock"></span><span class="hidden" id="kpiUse"></span><span class="hidden" id="kpiOveruse"></span>
       <span class="hidden" id="kpiOfficeValue"></span><span class="hidden" id="kpiHospitalValue"></span><span class="hidden" id="kpiUnpricedItems"></span>
       <span class="hidden" id="kpiMonthlyCost"></span><span class="hidden" id="kpiMonthlyTx"></span><span class="hidden" id="kpiPrepaid"></span><span class="hidden" id="kpiRecovery"></span>
-    </section>
+    <div class="card"><div class="section-heading-row"><h3>유효기간 현황 <span id="dkExpiryUnits" class="hint"></span></h3><a href="expiry.html">전체 유효기간 보기</a></div><div class="dk-metrics" id="dkExpiryCards"></div></div>
+<div class="card"><div class="section-heading-row"><h3>제품별 재고 상위 10품목</h3><a href="inventory.html">전체 제품·위치 보기</a></div>
+<div class="table-wrap"><table><thead><tr><th>UPN</th><th>제품명</th><th>현재고</th><th>재고금액</th></tr></thead><tbody id="dkDashboardProducts"></tbody></table></div></div></section>
   </main>
 </div>
 <script src="js/vendor-core.js?v=1214"></script>
 <script src="js/config.js?v=1214"></script>
-<script src="js/cloud.js?v=auth20261124"></script>
-<script src="js/common.js?v=auth20261124"></script>
-<script src="js/dashboard.js?v=1243"></script>
+<script src="js/cloud.js?v=20261207"></script>
+<script src="js/common.js?v=20261207b"></script><script src="js/customer-core.js?v=20261207b"></script>
+<script src="js/dashboard.js?v=20261207b"></script>
 </body>
 </html>

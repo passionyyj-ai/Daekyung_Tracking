@@ -133,7 +133,7 @@ function runAudit(){
 }
 function renderAudit(){
   byId('auditResult').classList.remove('hidden');
-  const rows=auditData.result, diffs=rows.filter(r=>r.type!=='일치'), high=rows.filter(r=>r.risk==='High');
+  const rows=auditData.result.filter(r=>dkIncludesLocation(r.loc)), diffs=rows.filter(r=>r.type!=='일치'), high=rows.filter(r=>r.risk==='High');
   byId('sourceBadge').textContent=auditData.source||'외부 파일'; byId('auditTotal').textContent=rows.length.toLocaleString('ko-KR'); byId('auditDiff').textContent=diffs.length.toLocaleString('ko-KR'); byId('auditHigh').textContent=high.length.toLocaleString('ko-KR');
   byId('auditSummaryText').innerHTML=`감사일자 ${byId('auditDate').value||auditToday()} 기준, 총 <b>${rows.length.toLocaleString('ko-KR')}</b>개 품목/위치를 비교했습니다. 차이 발생 항목은 <b>${diffs.length.toLocaleString('ko-KR')}</b>건이며, 이 중 High 리스크는 <b>${high.length.toLocaleString('ko-KR')}</b>건입니다. 원인은 자동 단정하지 않고 상세표에 확인 필요 항목으로 표시했습니다.`;
   byId('auditRecommendations').innerHTML=['High 리스크 항목은 현장 실사표, 입출고 거래, 선납/회수 내역을 우선 대조하세요.','ID가 없는 항목은 품목 Master와 실사 양식의 품목 ID 체계를 먼저 정비하세요.','수량 차이가 반복되는 병원/위치는 거래 입력 시점과 실사 기준일을 맞춰 관리하세요.','금액 차이가 큰 품목은 매입단가/판매단가 기준과 재고 평가단가를 별도 확인하세요.'].map(x=>`<li>${x}</li>`).join('');
@@ -143,10 +143,10 @@ function renderAudit(){
 function riskPill(r){ const cls=r==='High'?'risk-high':r==='Medium'?'risk-medium':r==='Low'?'risk-low':'risk-ok'; return `<span class="pill ${cls}">${r}</span>`; }
 function renderAuditTable(){
   const q=(byId('auditSearch')?.value||'').toLowerCase(), rf=byId('auditRiskFilter')?.value||'', tf=byId('auditTypeFilter')?.value||'';
-  let rows=auditData.result.filter(r=>(!rf||r.risk===rf)&&(!tf||r.type===tf||r.type.includes(tf))&&(!q||[r.id,r.name,r.loc].join(' ').toLowerCase().includes(q)));
+  let rows=auditData.result.filter(r=>dkIncludesLocation(r.loc)).filter(r=>(!rf||r.risk===rf)&&(!tf||r.type===tf||r.type.includes(tf))&&(!q||[r.id,r.name,r.loc].join(' ').toLowerCase().includes(q)));
   byId('auditTable').innerHTML=rows.map(r=>`<tr><td>${riskPill(r.risk)}</td><td>${r.type}</td><td>${r.id}</td><td>${r.name}</td><td>${r.loc}</td><td class="num">${qty(r.sys)}</td><td class="num">${qty(r.phy)}</td><td class="num ${r.qdiff<0?'diff-minus':r.qdiff>0?'diff-plus':''}">${qty(r.qdiff)}</td><td class="num">${money(r.sysAmt)}</td><td class="num">${money(r.phyAmt)}</td><td class="num ${r.adiff<0?'diff-minus':r.adiff>0?'diff-plus':''}">${money(r.adiff)}</td><td>${r.cause}</td><td>${r.memo||''}</td></tr>`).join('') || '<tr><td colspan="13">표시할 항목이 없습니다.</td></tr>';
 }
-function auditRowsForExport(){ return [['리스크','유형','ID','품목명','위치','시스템수량','실사수량','수량차이','시스템금액','실사금액','금액차이','원인추정','비고'],...auditData.result.map(r=>[r.risk,r.type,r.id,r.name,r.loc,r.sys,r.phy,r.qdiff,r.sysAmt,r.phyAmt,r.adiff,r.cause,r.memo])]; }
+function auditRowsForExport(){ return [['리스크','유형','ID','품목명','위치','시스템수량','실사수량','수량차이','시스템금액','실사금액','금액차이','원인추정','비고'],...auditData.result.filter(r=>dkIncludesLocation(r.loc)).map(r=>[r.risk,r.type,r.id,r.name,r.loc,r.sys,r.phy,r.qdiff,r.sysAmt,r.phyAmt,r.adiff,r.cause,r.memo])]; }
 function downloadAuditCSV(){ if(!auditData.result.length) return alert('분석 결과가 없습니다.'); download(`재고감사결과_${auditToday()}.csv`, toCSV(auditRowsForExport()), 'text/csv;charset=utf-8'); }
 function downloadAuditExcel(){ if(!auditData.result.length) return alert('분석 결과가 없습니다.'); const ws=XLSX.utils.aoa_to_sheet(auditRowsForExport()); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'재고감사결과'); XLSX.writeFile(wb,`재고감사결과_${auditToday()}.xlsx`); }
 function downloadAuditSample(){ const rows=[['ID','품목명','위치','실사수량','실사금액','비고'],['P000','TRANSEND 014/205','사무실',9,0,'샘플'],['P003','Synchro .014"','경북대',8,0,'실사 수량 확인']]; const ws=XLSX.utils.aoa_to_sheet(rows); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'PhysicalInventory'); XLSX.writeFile(wb,'Audit_PhysicalInventory_upload.xlsx'); }

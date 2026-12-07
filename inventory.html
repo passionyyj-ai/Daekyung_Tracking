@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>재고관리 - 대경 Tracking</title><script src="js/xlsx.full.min.js?v=1234"></script><link rel="stylesheet" href="css/style.css?v=1232"></head><body><div class="app"><aside class="side"><div class="brand">대경 Tracking</div><div class="sub">의료기기 재고 · 선납 · 사용 · 회수 관리</div><nav class="nav">
+<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>재고관리 - 대경 Tracking</title><script src="js/xlsx.full.min.js?v=1234"></script><link rel="stylesheet" href="css/style.css?v=1232"><link rel="stylesheet" href="css/customer.css?v=20261207b"></head><body><div class="app"><aside class="side"><div class="brand">대경 Tracking</div><div class="sub">의료기기 재고 · 선납 · 사용 · 회수 관리</div><nav class="nav">
 <a class="page-link" href="index.html">📊 Dashboard</a>
 <a class="page-link" href="transaction.html">🧾 거래관리</a>
 <a class="page-link" href="inventory.html">📦 재고관리</a>
@@ -9,27 +9,22 @@
 <a class="page-link" href="report.html">📈 보고서</a>
 <a class="page-link" href="audit.html">🔍 재고 감사</a>
 <a class="page-link" href="settings.html">⚙️ 환경설정</a>
-</nav></aside><main class="main"><div class="top"><div><div class="title">재고관리</div><div class="hint">사무실 및 병원별 기준재고와 현재고를 조회합니다.</div></div><div class="actions"><button class="btn" onclick="exportBackup()">JSON 백업</button><button class="btn" onclick="document.getElementById('restoreFile').click()">JSON 복원</button><input id="restoreFile" type="file" accept=".json" class="hidden" onchange="restoreBackup(event)"><button class="btn danger" onclick="resetAll()">초기화</button><span id="autosaveStatus" class="autosave-status">자동저장 준비</span></div></div><section><div class="card compact"><h3>재고 조회</h3><div class="row-4"><div><label>위치</label><select id="invLoc" onchange="renderInventory()"></select></div><div><label>제품카테고리</label><select id="invCat" onchange="renderInventory()"></select></div><div><label>품목명</label><input id="invSearch" oninput="renderInventory()"></div><div class="inventory-filter-actions"><label class="stock-only-check"><input id="invStockOnly" type="checkbox" onchange="renderInventory()"><span>현재고 있는 품목만</span></label><button class="btn primary" onclick="renderInventory()">조회</button></div></div><div class="toolbar mt"><button type="button" class="btn" onclick="downloadInventorySample()">재고업로드 샘플</button><button class="btn" onclick="exportInventoryCSV()">재고 CSV 내보내기</button><input type="file" id="invFile" accept=".xlsx,.xls" onchange="handleInventoryUpload(event)"></div><div id="invUploadResult" class="mt"></div></div><div class="card"><div class="section-heading-row"><h3>재고 목록</h3><span id="inventoryResultCount" class="result-count"></span></div><div class="table-wrap"><table><thead><tr><th>제품카테고리</th><th>품목명</th><th>재고</th><th>현재고</th><th>입고</th><th>사용</th><th>선납</th><th>기준재고</th><th>상태</th></tr></thead><tbody id="inventoryTable"></tbody></table></div></div></section></main></div><script src="js/vendor-core.js?v=1214"></script><script src="js/config.js?v=1214"></script><script src="js/cloud.js?v=auth20261124"></script><script src="js/common.js?v=auth20261124"></script>
-<script src="js/inventory.js?v=20261202"></script><script>
-async function downloadInventorySample(){
-  const fileName='Inventory_upload.xlsx';
-  const fileUrl=new URL('./sample/'+fileName,window.location.href);
-  fileUrl.searchParams.set('download',Date.now().toString());
-  try{
-    const response=await fetch(fileUrl.href,{cache:'no-store'});
-    if(!response.ok) throw new Error('HTTP '+response.status);
-    const blob=await response.blob();
-    const blobUrl=URL.createObjectURL(blob);
-    const link=document.createElement('a');
-    link.href=blobUrl;
-    link.download=fileName;
-    link.style.display='none';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(()=>URL.revokeObjectURL(blobUrl),1000);
-  }catch(error){
-    window.location.href=fileUrl.href;
-  }
-}
-</script></body></html>
+</nav></aside><main class="main"><div class="top"><div><div class="title">재고관리</div><div class="hint">사무실 및 병원별 기준재고와 현재고를 조회합니다.</div></div><div class="actions"><button class="btn" onclick="exportBackup()">JSON 백업</button><button class="btn" onclick="document.getElementById('restoreFile').click()">JSON 복원</button><input id="restoreFile" type="file" accept=".json" class="hidden" onchange="restoreBackup(event)"><button class="btn danger" onclick="resetAll()">초기화</button><span id="autosaveStatus" class="autosave-status">자동저장 준비</span></div></div><section>
+<div class="dk-metrics" id="inventoryMetrics"></div>
+<form class="card dk-controls" id="invFilters">
+<label class="dk-field"><span>위치</span><select id="invLoc"></select></label>
+<label class="dk-field"><span>Franchise</span><select id="invFranchise"></select></label>
+<label class="dk-field"><span>카테고리</span><select id="invCat"></select></label>
+<label class="dk-field"><span>카테고리2</span><select id="invCategory2"></select></label>
+<label class="dk-field"><span>상태</span><select id="invStatus"><option value="">전체</option><option>정상</option><option>부족</option><option>소진</option><option>음수</option><option>긴급</option></select></label>
+<label class="dk-field"><span>품목</span><input id="invSearch" type="search" placeholder="UPN 또는 제품명 검색"></label>
+<label class="stock-only-check"><input id="invStockOnly" type="checkbox">현재고 있는 품목만</label>
+<button class="btn primary">조회</button><button class="btn" type="reset">초기화</button>
+</form>
+<div class="card"><div class="section-heading-row"><h3>재고 목록 <span id="inventoryResultCount" class="result-count"></span></h3><div class="dk-actions">
+<button class="btn" onclick="exportInventoryCSV()">엑셀 다운로드</button><a class="btn" href="uploads.html?type=재고수량">엑셀 업로드</a>
+<label>표시 건수 <select id="invSize"><option>10</option><option>25</option><option>50</option><option>100</option></select></label>
+</div></div><div class="table-wrap"><table><thead><tr><th>위치</th><th>Franchise</th><th>카테고리</th><th>카테고리2</th><th>UPN</th><th>제품명</th><th>기초재고</th><th>현재고</th><th>입고</th><th>출고</th><th>사용</th><th>선납</th><th>기준재고</th><th>상태</th><th>관리</th></tr></thead><tbody id="inventoryTable"></tbody></table></div><div id="inventoryPages" class="dk-pages"></div></div>
+<dialog class="dk-dialog" id="invHistory"><div class="section-heading-row"><h3 id="invHistoryTitle"></h3><form method="dialog"><button class="btn">닫기</button></form></div><div class="table-wrap"><table><thead><tr><th>날짜</th><th>구분</th><th>LOT</th><th>증감</th><th>비고</th></tr></thead><tbody id="invHistoryRows"></tbody></table></div></dialog>
+</section></main></div><script src="js/vendor-core.js?v=1214"></script><script src="js/config.js?v=1214"></script><script src="js/cloud.js?v=20261207"></script><script src="js/common.js?v=20261207b"></script><script src="js/customer-core.js?v=20261207b"></script>
+<script src="js/inventory.js?v=20261207b"></script></body></html>
