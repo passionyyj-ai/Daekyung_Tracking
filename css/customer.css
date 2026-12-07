@@ -123,3 +123,55 @@
 .ppt-three a,.ppt-bottom article>a{display:block;text-align:center;font-size:12px;margin-top:8px}.ppt-bottom .dk-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.ppt-bottom small{font-size:11px}
 @media(max-width:1050px){.ppt-three,.ppt-bottom{grid-template-columns:1fr}.ppt-six{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.ppt-six,.ppt-bottom .dk-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#pmDialog{width:min(740px,94vw);padding:0;background:#fff}
+#pmDialog header,#pmDialog footer{display:flex;align-items:center;gap:10px;padding:16px 24px;background:#f6f8fc}
+#pmDialog header{justify-content:space-between;border-bottom:1px solid #dce5f3}
+#pmDialog h2{margin:0;font-size:21px}
+#pmDialog fieldset{margin:18px 24px;padding:0;border:0;min-width:0}
+#pmDialog legend{font-weight:750;font-size:15px;margin-bottom:8px;color:#18355c}
+#pmDialog .pm-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#pmDialog fieldset:first-of-type .pm-fields{grid-template-columns:1.2fr 2fr 1fr}
+#pmDialog fieldset:last-of-type .pm-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+#pmDialog .pm-fields label{display:grid;gap:5px;margin:0;font-size:13px;color:#50627a}
+#pmDialog .pm-fields input,#pmDialog .pm-fields select{width:100%;box-sizing:border-box;height:42px;min-width:0}
+#pmDialog footer{border-top:1px solid #dce5f3}
+#pmDialog footer a{margin-right:auto;font-size:13px;color:#2355a4}
+@media(max-width:540px){#pmDialog fieldset .pm-fields,#pmDialog fieldset:first-of-type .pm-fields,#pmDialog fieldset:last-of-type .pm-fields{grid-template-columns:1fr}#pmDialog fieldset{margin:14px 16px}#pmDialog footer{position:sticky;bottom:0;padding:12px}}
+@media screen and (min-width:981px){
+.ppt-workspace .app{display:grid;grid-template-columns:clamp(160px,13vw,205px) minmax(0,1fr)}
+.ppt-workspace .side{width:100%;max-width:none;padding:18px 10px}
+.ppt-workspace main.main{width:100%;min-width:0;padding:16px 22px;background:linear-gradient(135deg,#fbfcff,#edf2fc)}
+}
+.ppt-workspace .side .sub{display:none}.ppt-workspace .side .brand{font-size:18px;margin:4px 8px 18px}
+.ppt-workspace .side .page-link{font-size:13px;padding:10px;border-radius:5px}
+.ppt-extra summary{padding:12px;color:#b6c7e4;cursor:pointer}
+.ppt-workspace main .top{display:flex!important;flex-wrap:wrap;align-items:center!important;gap:8px;margin-bottom:12px}
+.ppt-workspace main .top .title{font-size:24px;line-height:1.25}
+.ppt-tools{margin-left:auto;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ppt-tools [hidden]{display:none!important}.ppt-tools .dk-dashboard-tools{margin:0}
+.ppt-workspace main .card{border-radius:8px;border:1px solid #e0e6f1;padding:13px 15px;box-shadow:0 2px 6px #172e5e07}
+.ppt-workspace main h3{font-size:15px;margin:0 0 9px}
+.ppt-workspace main .btn{font-size:12px;min-height:30px;padding:6px 12px;border-radius:6px}
+.ppt-workspace main section input:not([type=checkbox]):not([type=file]),.ppt-workspace main section select{height:35px;min-height:32px;font-size:13px;padding:5px 8px}
+.ppt-workspace main section table{font-size:12px}.ppt-workspace main section th,.ppt-workspace main section td{padding:7px 8px}
+.ppt-workspace main section th{background:#eff3fa;font-weight:700}
+.ppt-workspace .dk-metric,.ppt-workspace .kpi-card{background:white}.ppt-workspace .dk-metric strong{font-size:20px}
+.ppt-workspace .ppt-six .dk-metric{border-top:2px solid #cadcf9}
+.ppt-workspace .dk-pages{margin-top:4px;font-size:12px}
+.ppt-upload-footer{display:flex;justify-content:flex-end;gap:8px;padding-top:12px}
+.ppt-workspace .ppt-entry-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));align-items:end;gap:8px}
+.ppt-workspace .ppt-entry-grid .dk-field{min-width:0}
+.ppt-workspace .transaction-tabs[hidden]{display:none!important}
+.ppt-workspace .dk-upload-drop{padding:26px;border-radius:6px}
+.ppt-workspace .dk-metrics,.ppt-workspace .dk-controls{gap:8px}
+.ppt-workspace .promo,.ppt-workspace .side .eyebrow{display:none}
+@media(max-width:700px){.ppt-tools{margin-left:0}.ppt-workspace .ppt-entry-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ppt-index .dashboard-period-card{padding:5px 0;min-height:0;background:transparent;border:0;box-shadow:none}
+.ppt-index .dashboard-period-card .period-control{display:flex;align-items:center;gap:8px}
+.ppt-index .executive-dashboard{gap:7px}
+.ppt-index .ppt-three .table-wrap,.ppt-index .ppt-mix{height:130px}
+.ppt-index .dashboard-alert{padding:6px 8px;margin:0}
+.ppt-workspace main input[type=checkbox]{width:15px!important;height:15px!important;min-height:0;padding:0;margin:0 5px 0 0;vertical-align:middle}
+.ppt-transaction #txQuery{width:min(220px,100%)}.ppt-inventory #invFilters .dk-field{min-width:85px;flex:1 1 90px}
+.ppt-price #priceUnregistered{display:inline-block}.ppt-price label:has(#priceUnregistered){display:flex;align-items:center;font-size:12px}
+.ppt-workspace .ppt-upload-footer{position:sticky;bottom:0;background:white;padding:8px}

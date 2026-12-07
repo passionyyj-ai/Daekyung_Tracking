@@ -29,7 +29,8 @@ function dkMasterReset(){['masterId','masterCat','masterSearch','masterFranchise
 function dkMasterExport(){dkExcel('품목 Master',dkMasterColumns,dkMasterRows.map(dkMasterValues));}
 function editProductMaster(id){
   const p=productById(id); if(!p)return;
-  byId('pmDialog').showModal();
+  byId('pmTitle').textContent='품목 수정';
+  if(!byId('pmDialog').open)byId('pmDialog').showModal();
   const values={pmStableId:p.id,pmId:dkUpn(p),pmName:p.name,pmCat:p.category,pmCategory2:p.category2,pmFranchise:p.franchise,
     pmStatus:p.active===false?'inactive':'active',pmPurchase:p.purchasePrice||0,pmDefaultSale:defaultSalePrice(p)};
   for(const [key,value] of Object.entries(values))byId(key).value=value||'';
@@ -62,3 +63,9 @@ function saveProductMaster(){
   renderMaster();
 }
 document.addEventListener('DOMContentLoaded',()=>{ensureV6State();categoryOptions(byId('masterCat'),true);renderMaster();});
+
+function resetMasterEditor(){
+  const id=byId('pmStableId').value;
+  if(id)editProductMaster(id);
+  else clearProductMasterForm();
+}
