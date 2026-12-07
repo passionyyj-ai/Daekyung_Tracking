@@ -6,7 +6,7 @@
 <title>품목 Master - 대경 Tracking</title>
 <script src="js/xlsx.full.min.js?v=1234"></script>
 <link rel="stylesheet" href="css/style.css?v=1232">
-<link rel="stylesheet" href="css/customer.css?v=20261207b"></head>
+<link rel="stylesheet" href="css/customer.css?v=20261207c"></head>
 <body>
 <div class="app">
   <aside class="side">
@@ -41,7 +41,7 @@
     
 <section><div class="dk-metrics" id="masterMetrics"></div>
   <div class="card compact">
-    <h3>품목 조회</h3>
+    <div class="section-heading-row"><h3>품목 조회</h3><button class="btn primary" onclick="clearProductMasterForm();pmDialog.showModal()">신규 품목 등록</button></div>
     <div class="row-4">
       <div><label>UPN</label><input id="masterId" placeholder="UPN" oninput="dkMasterFilter()"></div>
       <div><label>제품카테고리</label><select id="masterCat" onchange="dkMasterFilter()"></select></div>
@@ -50,7 +50,18 @@
     </div>
   </div>
 
-  <div class="card compact">
+
+
+<div class="card">
+    <h3>품목 목록</h3>
+    <div class="dk-controls"><label>Franchise <select id="masterFranchise" onchange="dkMasterFilter()"></select></label><label>카테고리2 <select id="masterCategory2" onchange="dkMasterFilter()"></select></label><label>상태 <select id="masterStatus" onchange="dkMasterFilter()"><option value="">전체</option><option value="active">사용</option><option value="inactive">사용 중지</option></select></label><button class="btn" onclick="dkMasterReset()">초기화</button><button class="btn" onclick="dkMasterExport()">엑셀 다운로드</button><a class="btn" href="uploads.html?type=품목%20Master">엑셀 업로드</a></div><div class="table-wrap">
+      <table>
+        <thead><tr><th>Franchise</th><th>카테고리</th><th>카테고리2</th><th>UPN</th><th>제품명</th><th>현재고</th><th>상태</th><th>관리</th></tr></thead><tbody id="masterTable"></tbody>
+      </table>
+    </div>
+    <div class="dk-pages" id="masterPages"></div>
+  </div>
+<dialog id="pmDialog" class="dk-dialog"><form method="dialog"><button class="btn">닫기</button></form>  <div class="card compact">
     <h3>품목 등록/수정</h3>
     <div class="row-4">
       <div><label>UPN</label><input id="pmId" aria-label="UPN"><input id="pmStableId" type="hidden"></div>
@@ -63,22 +74,11 @@
       <div><label>&nbsp;</label><a class="btn" href="hospital_price.html">병원별 단가관리</a></div>
     </div>
     <p class="hint mt">병원별 판매단가는 품목 Master가 아니라 ‘병원별 판매단가’ 메뉴에서 관리합니다.</p>
-  </div>
-
-<div class="card">
-    <h3>품목 목록</h3>
-    <div class="dk-controls"><label>Franchise <select id="masterFranchise" onchange="dkMasterFilter()"></select></label><label>카테고리2 <select id="masterCategory2" onchange="dkMasterFilter()"></select></label><label>상태 <select id="masterStatus" onchange="dkMasterFilter()"><option value="">전체</option><option value="active">사용</option><option value="inactive">사용 중지</option></select></label><button class="btn" onclick="dkMasterReset()">초기화</button><button class="btn" onclick="dkMasterExport()">엑셀 다운로드</button><a class="btn" href="uploads.html?type=품목%20Master">엑셀 업로드</a></div><div class="table-wrap">
-      <table>
-        <thead><tr><th>Franchise</th><th>카테고리</th><th>카테고리2</th><th>UPN</th><th>제품명</th><th>현재고</th><th>상태</th><th>관리</th></tr></thead><tbody id="masterTable"></tbody>
-      </table>
-    </div>
-    <div class="dk-pages" id="masterPages"></div>
-  </div>
-</section>
+  </div></dialog></section>
 
   </main>
 </div>
-<script src="js/vendor-core.js?v=1214"></script><script src="js/config.js?v=1214"></script><script src="js/cloud.js?v=20261207"></script><script src="js/common.js?v=20261207b"></script><script src="js/customer-core.js?v=20261207b"></script>
-<script src="js/master.js?v=20261207b"></script>
+<script src="js/vendor-core.js?v=1214"></script><script src="js/config.js?v=1214"></script><script src="js/cloud.js?v=20261207"></script><script src="js/common.js?v=20261207c"></script><script src="js/customer-core.js?v=20261207c"></script>
+<script src="js/master.js?v=20261207c"></script>
 </body>
 </html>

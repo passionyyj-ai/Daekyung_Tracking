@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard - 대경 Tracking</title>
   <link rel="stylesheet" href="css/style.css?v=1243">
-<link rel="stylesheet" href="css/customer.css?v=20261207b"><script src="js/xlsx.full.min.js?v=1234"></script></head>
+<link rel="stylesheet" href="css/customer.css?v=20261207c"><script src="js/xlsx.full.min.js?v=1234"></script></head>
 <body class="dashboard-page">
 <div class="app">
   <aside class="side">
@@ -47,81 +47,20 @@
         </div>
       </div>
 
-      <div class="dk-metrics" id="dkDashboardMetrics"></div>
-<div class="executive-kpi-grid">
-        <article class="executive-kpi kpi-blue">
-          <div class="kpi-icon">₩</div>
-          <div class="kpi-copy"><span>월말 총 재고금액</span><strong id="kpiInventoryValue">0원</strong><small id="inventoryValueDelta">전월 대비 -</small></div>
-        </article>
-        <article class="executive-kpi kpi-green">
-          <div class="kpi-icon">↗</div>
-          <div class="kpi-copy"><span>당월 사용매출</span><strong id="kpiMonthlySales">0원</strong><small id="salesDelta">전월 대비 -</small></div>
-        </article>
-        <article class="executive-kpi kpi-violet">
-          <div class="kpi-icon">%</div>
-          <div class="kpi-copy"><span>당월 예상마진</span><strong id="kpiMonthlyMargin">0원</strong><small id="marginRate">마진율 0.0%</small></div>
-        </article>
-        <article class="executive-kpi kpi-orange">
-          <div class="kpi-icon">▦</div>
-          <div class="kpi-copy"><span>월말 전체재고</span><strong id="kpiCurrent">0</strong><small id="stockDelta">월초 대비 -</small></div>
-        </article>
-      </div>
-
-      <div class="dashboard-visual-grid">
-        <article class="dashboard-panel dashboard-flow-panel">
-          <div class="panel-heading">
-            <div><span class="eyebrow">MONTHLY FLOW</span><h3>주간 거래 흐름</h3></div>
-            <div class="chart-legend"><span class="legend-in">입고</span><span class="legend-use">사용</span><span class="legend-prepaid">선납</span><span class="legend-recovery">회수</span></div>
-          </div>
-          <div id="weeklyFlowChart" class="weekly-flow-chart"></div>
-        </article>
-
-        <article class="dashboard-panel dashboard-composition-panel">
-          <div class="panel-heading"><div><span class="eyebrow">INVENTORY MIX</span><h3>재고 구성</h3></div></div>
-          <div class="composition-body">
-            <div id="inventoryDonut" class="inventory-donut"><div><strong id="donutTotal">0</strong><span>전체재고</span></div></div>
-            <div class="composition-legend">
-              <div><span class="dot office"></span><div><small>사무실</small><strong id="kpiOffice">0</strong><em id="officeShare">0%</em></div></div>
-              <div><span class="dot hospital"></span><div><small>거래처</small><strong id="kpiHospital">0</strong><em id="hospitalShare">0%</em></div></div>
-            </div>
-          </div>
-        </article>
-      </div>
-
-      <div class="dashboard-insight-grid">
-        <article class="dashboard-panel">
-          <div class="panel-heading"><div><span class="eyebrow">TOP 5</span><h3>거래처별 재고금액</h3></div><a class="panel-link" href="inventory.html">재고 보기</a></div>
-          <div id="customerTopFive" class="ranking-list"></div>
-        </article>
-        <article class="dashboard-panel">
-          <div class="panel-heading"><div><span class="eyebrow">ACTION NEEDED</span><h3>확인 필요 항목</h3></div><span id="alertCount" class="alert-count">0</span></div>
-          <div id="dashboardAlerts" class="dashboard-alert-list"></div>
-        </article>
-      </div>
-
-      <div class="dashboard-detail-grid">
-        <article class="dashboard-panel recent-panel">
-          <div class="panel-heading"><div><span class="eyebrow">RECENT</span><h3>최근 거래</h3></div><a class="panel-link" href="transaction.html">전체 보기</a></div>
-          <div class="table-wrap auto"><table><thead><tr><th>일자</th><th>위치</th><th>구분</th><th>품목명</th><th>LOT</th><th>수량</th><th>비고</th></tr></thead><tbody id="recentTx"></tbody></table></div>
-        </article>
-        <article class="dashboard-panel location-panel">
-          <div class="panel-heading"><div><span class="eyebrow">LOCATION</span><h3>위치별 재고 현황</h3></div></div>
-          <div class="table-wrap auto"><table><thead><tr><th>위치</th><th>월초</th><th>월말</th><th>재고금액</th><th>입고</th><th>사용</th><th>선납</th><th>회수</th></tr></thead><tbody id="locationSummary"></tbody></table></div>
-        </article>
-      </div>
-
-      <span class="hidden" id="kpiStock"></span><span class="hidden" id="kpiUse"></span><span class="hidden" id="kpiOveruse"></span>
-      <span class="hidden" id="kpiOfficeValue"></span><span class="hidden" id="kpiHospitalValue"></span><span class="hidden" id="kpiUnpricedItems"></span>
-      <span class="hidden" id="kpiMonthlyCost"></span><span class="hidden" id="kpiMonthlyTx"></span><span class="hidden" id="kpiPrepaid"></span><span class="hidden" id="kpiRecovery"></span>
-    <div class="card"><div class="section-heading-row"><h3>유효기간 현황 <span id="dkExpiryUnits" class="hint"></span></h3><a href="expiry.html">전체 유효기간 보기</a></div><div class="dk-metrics" id="dkExpiryCards"></div></div>
-<div class="card"><div class="section-heading-row"><h3>제품별 재고 상위 10품목</h3><a href="inventory.html">전체 제품·위치 보기</a></div>
-<div class="table-wrap"><table><thead><tr><th>UPN</th><th>제품명</th><th>현재고</th><th>재고금액</th></tr></thead><tbody id="dkDashboardProducts"></tbody></table></div></div></section>
+      <h3>매출 및 재고금액 현황</h3><div class="ppt-six" id="moneyMetrics"></div>
+<h3>재고 및 운영 현황</h3><div class="ppt-six" id="dkDashboardMetrics"></div>
+<div class="ppt-three"><article class="card"><h3>카테고리별 재고 현황</h3><div id="categoryMix"></div><a href="inventory.html">전체 카테고리 보기 ›</a></article>
+<article class="card"><h3>위치별 재고 현황</h3><div id="locationMix"></div><a href="inventory.html">전체 위치 보기 ›</a></article>
+<article class="card"><h3>최근 거래</h3><div class="table-wrap"><table><thead><tr><th>일자</th><th>위치</th><th>구분</th><th>제품명</th><th>LOT</th><th>수량</th></tr></thead><tbody id="recentTx"></tbody></table></div><a href="transaction.html">전체 거래 보기 ›</a></article></div>
+<div class="ppt-bottom"><article class="card"><h3>유효기간 현황 <small id="dkExpiryUnits"></small></h3><div class="dk-metrics" id="dkExpiryCards"></div><a href="expiry.html">전체 유효기간 현황 보기 ›</a></article>
+<article class="card"><h3>주요 알림 사항 <small id="alertCount"></small></h3><div id="dashboardAlerts"></div></article></div>
+<details class="card"><summary>제품별 재고 상위 10품목</summary><table><thead><tr><th>UPN</th><th>제품명</th><th>현재고</th><th>재고금액</th></tr></thead><tbody id="dkDashboardProducts"></tbody></table></details></section>
   </main>
 </div>
 <script src="js/vendor-core.js?v=1214"></script>
 <script src="js/config.js?v=1214"></script>
 <script src="js/cloud.js?v=20261207"></script>
-<script src="js/common.js?v=20261207b"></script><script src="js/customer-core.js?v=20261207b"></script>
-<script src="js/dashboard.js?v=20261207b"></script>
+<script src="js/common.js?v=20261207c"></script><script src="js/customer-core.js?v=20261207c"></script>
+<script src="js/dashboard.js?v=20261207c"></script>
 </body>
 </html>

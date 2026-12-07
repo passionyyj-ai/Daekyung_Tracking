@@ -109,3 +109,17 @@
 #dkCustomerBar{display:flex;gap:5px;overflow-x:auto;padding:4px 2px 12px}
 #dkCustomerBar button{flex:0 0 auto;min-width:80px;padding:9px 16px;border:1px solid #ccdbee;border-radius:7px;background:#eaf2ff;color:#16345c;cursor:pointer;font-weight:700}
 #dkCustomerBar button[aria-pressed=true]{background:#164886;color:white}
+.main .executive-dashboard{display:grid;gap:10px}
+.executive-dashboard>h3,.ppt-three h3,.ppt-bottom h3{margin:0 0 6px;font-size:16px}
+.ppt-six,.ppt-three,.ppt-bottom{display:grid;gap:10px;min-width:0}
+.ppt-six{grid-template-columns:repeat(6,minmax(0,1fr))}
+.ppt-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ppt-bottom{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.ppt-six .card,.ppt-three .card,.ppt-bottom .card{margin:0;padding:12px;min-width:0}
+.ppt-six strong,.ppt-six span{display:block}.ppt-six span{font-size:12px}.ppt-six strong{font-size:clamp(14px,1.4vw,22px);margin-top:7px}
+.ppt-three .table-wrap,.ppt-mix{height:160px;overflow:auto}.ppt-three table{min-width:0;font-size:12px}.ppt-three td,.ppt-three th{padding:5px}
+.ppt-mix{display:flex;align-items:center;gap:12px}.ppt-ring{flex:none;width:90px;height:90px;border-radius:50%;display:grid;place-items:center}.ppt-ring b{display:grid;place-items:center;width:68px;height:68px;background:white;border-radius:50%;font-size:12px}
+.ppt-mix ul{padding:0;list-style:none;flex:1}.ppt-mix li{font-size:12px;margin:6px 0}.ppt-mix li b{float:right}.ppt-mix i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+.ppt-three a,.ppt-bottom article>a{display:block;text-align:center;font-size:12px;margin-top:8px}.ppt-bottom .dk-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.ppt-bottom small{font-size:11px}
+@media(max-width:1050px){.ppt-three,.ppt-bottom{grid-template-columns:1fr}.ppt-six{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.ppt-six,.ppt-bottom .dk-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

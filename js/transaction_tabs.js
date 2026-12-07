@@ -30,5 +30,7 @@ function setTransactionTab(tab,persist=true){
 document.addEventListener('DOMContentLoaded',()=>{
   buildTransactionTabs();
   const requested=new URLSearchParams(location.search).get('tab');
-  setTransactionTab(requested||sessionStorage.getItem('DK_TRANSACTION_TAB')||'manual',false);
+  setTransactionTab(requested||'manual',false);
+  const tabs=document.querySelector('.transaction-tabs');
+  if(tabs && !['inbound','outbound'].includes(requested))tabs.hidden=true;
 });
