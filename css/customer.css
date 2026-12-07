@@ -175,3 +175,11 @@
 .ppt-transaction #txQuery{width:min(220px,100%)}.ppt-inventory #invFilters .dk-field{min-width:85px;flex:1 1 90px}
 .ppt-price #priceUnregistered{display:inline-block}.ppt-price label:has(#priceUnregistered){display:flex;align-items:center;font-size:12px}
 .ppt-workspace .ppt-upload-footer{position:sticky;bottom:0;background:white;padding:8px}
+.ppt-index .dashboard-period-card .period-control{flex-direction:row;align-items:center;gap:8px}
+.ppt-index .period-control label{white-space:nowrap;flex:none;margin:0}
+.ppt-pending #pendingBody .pending-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:160px;white-space:normal}
+.ppt-pending #pendingBody .pending-actions select,.ppt-pending #pendingBody .pending-actions button{width:100%;min-width:0;padding:3px;height:auto;font-size:12px}
+.ppt-pending #pendingBody td:last-child{width:170px}
+.ppt-pending .table-wrap:has(#pendingBody) table{min-width:0;width:100%}
+.ppt-pending #pendingBody td{white-space:normal;overflow-wrap:anywhere}
+.ppt-price .price-missing{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;margin:0}

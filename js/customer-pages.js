@@ -146,10 +146,10 @@ function renderPending() {
   dkList('pending',dkShown,renderPending,i => {
     const index = dkPageOffset('pending')+i, row = dkPayloads[index];
     if (row.status !== '미정리') return row.followupId ? '사용 거래 연결' : '—';
-    return dkSelect('dkPendingType'+index,'<option value="">유형 선택</option><option>과사용</option><option>청구</option>')+
+    return '<div class="pending-actions">'+dkSelect('dkPendingType'+index,'<option value="">유형 선택</option><option>과사용</option><option>청구</option>')+
       '<button class="btn" onclick="dkPendingAction('+index+',\'confirm\')">유형 확정</button>'+
       (row.resolutionType ? '<button class="btn primary" onclick="dkPendingAction('+index+',\'resolve\')">사용 처리</button>' : '')+
-      '<button class="btn" onclick="dkPendingAction('+index+',\'cancel\')">임시 반영 취소</button>';
+      '<button class="btn" onclick="dkPendingAction('+index+',\'cancel\')">임시 반영 취소</button></div>';
   });
 }
 
@@ -157,6 +157,25 @@ function dkHistoryDate(row) {
   if (row.createdAt && Number.isFinite(Date.parse(row.createdAt))) return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date(row.createdAt));
   const date = String(row.time || '').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
   return date ? [date[1],date[2].padStart(2,'0'),date[3].padStart(2,'0')].join('-') : '';
+}
+
+function dkHistoryChange(value,other){
+  if(value===undefined||value===null)return '—';
+  if(typeof value!=='object')return String(value);
+  if(Array.isArray(value))return value.map(item=>dkHistoryChange(item)).join(' / ')||'—';
+  const labels={date:'거래일',location:'위치',hospital:'거래처',productId:'제품',qty:'수량',memo:'사유·비고',status:'상태',resolutionType:'확정 유형',confirmedAt:'확정 일시',resolvedAt:'정리 일시',type:'구분',lotNo:'LOT',expiryDate:'유효기간',upn:'UPN',name:'제품명',franchise:'Franchise',category:'카테고리',category2:'카테고리2',active:'사용 상태',purchase:'매입단가',sale:'판매단가',purchasePrice:'매입단가',defaultSalePrice:'기본판매단가',effective:'적용일',stock:'재고',base:'기준재고',total:'전체',success:'성공',failed:'오류',duplicates:'중복',before:'변경 전',after:'변경 후',changes:'상세 변경'};
+  const lines=[];
+  for(const [key,label] of Object.entries(labels)){
+    const v=value[key];
+    if(v===undefined || v===null || v==='' || other && JSON.stringify(v)===JSON.stringify(other[key]))continue;
+    let shown=dkHistoryChange(v);
+    if(key==='productId')shown=productById(v)?.name||v;
+    if(key==='active')shown=v?'사용':'사용 중지';
+    if(key==='qty')shown=qty(v)+' EA';
+    if(['confirmedAt','resolvedAt'].includes(key)&&Number.isFinite(Date.parse(v)))shown=new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
+    lines.push(label+' '+shown);
+  }
+  return lines.join(' · ')||'—';
 }
 
 function renderHistory() {
@@ -173,7 +192,7 @@ function renderHistory() {
     return (!start || date && date >= start) && (!end || date && date <= end) &&
       (!types.value || row.type === types.value) &&
       [row.content,row.type,JSON.stringify(row.details || '')].some(x => String(x || '').toLowerCase().includes(query));
-  }).map(r => [r.time,r.type,r.content,r.count,r.details?.before === undefined ? '' : JSON.stringify(r.details.before),r.details?.after === undefined ? '' : JSON.stringify(r.details.after)]);
+  }).map(r => [r.time,r.type,r.content,r.count,dkHistoryChange(r.details?.before,r.details?.after),dkHistoryChange(r.details?.after,r.details?.before)]);
   dkList('history',dkShown,renderHistory);
 }
 

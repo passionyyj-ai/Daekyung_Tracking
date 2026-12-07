@@ -23,14 +23,6 @@ function applyScreenPlan(){
       const upload=document.createElement('a');upload.className='btn';upload.textContent='엑셀 업로드';
       upload.href='uploads.html?type='+encodeURIComponent(types[page]);tools.append(upload);
     }
-    const backup=document.createElement('button'),restore=document.createElement('button'),file=document.createElement('input');
-    backup.className=restore.className='btn';backup.textContent='JSON 백업';restore.textContent='JSON 복원';
-    file.type='file';file.accept='.json';file.hidden=true;
-    const allowed=()=>!window.DKCloud?.configured||window.DKCloud?.status?.profile?.role==='admin';
-    const refresh=()=>{backup.hidden=restore.hidden=!allowed();};
-    backup.onclick=()=>{if(allowed())exportBackup();};restore.onclick=()=>{if(allowed())file.click();};
-    file.onchange=e=>{if(allowed())restoreBackup(e);};
-    tools.append(backup,restore,file);refresh();window.addEventListener('dk-cloud-status',refresh);
   }
   if(page==='master'){
     move('[onclick*="showModal"]');

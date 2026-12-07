@@ -143,17 +143,6 @@ function dkDashboardHtml(){
   download('대경 Dashboard '+dashboardMonth()+'.html',html,'text/html;charset=utf-8');
 }
 
-function dkDashboardCanBackup(){
-  return !window.DKCloud?.status?.configured || window.DKCloud.status.profile?.role==='admin';
-}
-function dkRenderDashboardBackup(){
-  for(const button of document.querySelectorAll('[data-dashboard-backup]'))button.hidden=!dkDashboardCanBackup();
-}
-function dkDashboardBackup(){if(dkDashboardCanBackup())exportBackup();}
-function dkDashboardRestore(){if(dkDashboardCanBackup())byId('restoreFile').click();}
-window.addEventListener('dk-cloud-status',dkRenderDashboardBackup);
-document.addEventListener('DOMContentLoaded',dkRenderDashboardBackup);
-
 function renderStockMix(id,rows){
   const colors=['#2663dc','#13a8a1','#e5ac2f','#7868cb','#69a54e','#a9b8cb'];
   const sorted=rows.filter(r=>r[1]>0).sort((a,b)=>b[1]-a[1]);
