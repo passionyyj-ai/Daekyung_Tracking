@@ -589,11 +589,12 @@ function installCloudControls(){
   actions.classList.add('top-tools','header-tools-hidden');
   top.classList.add('header-account-only');
 
-  let userArea=top.querySelector('.top-user-area');
+  let userArea=top.parentElement.querySelector('.top-user-area');
   if(!userArea){
     userArea=document.createElement('div');
     userArea.className='top-user-area';
-    top.insertBefore(userArea, actions);
+    top.before(userArea);
+    userArea.classList.add('account-header');
   }
 
   let st=byId('cloudStatus');

@@ -13,44 +13,49 @@ function buildPriceRows(){
   ensureV6State();
   const cat=byId('priceCat')?.value || '';
   const kw=String(byId('priceSearch')?.value||'').toLowerCase().trim();
-  const hospitals=selectedHospitals();
+  const hospitals=[...selectedHospitals()];
   if(!dkCustomer()&&!byId('priceHospital').value)hospitals.unshift({name:''});
   const products=state.products.filter(p=>(!cat || (p.category||'미분류')===cat) && dkMatches(p,kw));
+  const pricesByHospital=new Map();
+  for(const entry of state.hospitalPrices){
+    if(!pricesByHospital.has(entry.hospitalName))pricesByHospital.set(entry.hospitalName,new Map());
+    const entries=pricesByHospital.get(entry.hospitalName);
+    if(!entries.has(entry.productId))entries.set(entry.productId,entry);
+  }
+  const unregisteredOnly=byId('priceUnregistered').checked;
   const rows=[];
-  hospitals.forEach(h=>products.forEach(p=>{
-    if(!byId('priceUnregistered').checked||!dkPriceSale(p,h.name)||!purchasePrice(p))rows.push({hospitalName:h.name, productId:p.id});
-  }));
+  for(const {name:hospitalName} of hospitals){
+    const prices=pricesByHospital.get(hospitalName);
+    for(const p of products){
+      const meta=hospitalName?prices?.get(p.id):p;
+      const sale=hospitalName&&meta?Number(meta.salePrice||0):defaultSalePrice(p);
+      const pur=purchasePrice(p);
+      if(unregisteredOnly&&sale&&pur)continue;
+      rows.push({hospitalName,productId:p.id,p,meta:meta||{},sale,pur,margin:sale-pur});
+    }
+  }
   const sort=byId('priceSort')?.value || 'name';
-  rows.sort((a,b)=>{
-    const pa=productById(a.productId), pb=productById(b.productId);
-    const saleA=getHospitalPrice(a.productId,a.hospitalName), saleB=getHospitalPrice(b.productId,b.hospitalName);
-    const purA=purchasePrice(pa), purB=purchasePrice(pb);
-    const marginA=saleA-purA, marginB=saleB-purB;
-    if(sort==='saleDesc') return saleB-saleA;
-    if(sort==='marginDesc') return marginB-marginA;
-    if(sort==='purchaseDesc') return purB-purA;
-    const n=String(pa?.name||'').localeCompare(String(pb?.name||''),'ko');
-    return n || String(a.hospitalName).localeCompare(String(b.hospitalName),'ko');
-  });
+  const sortKey={saleDesc:'sale',marginDesc:'margin',purchaseDesc:'pur'}[sort];
+  const compare=new Intl.Collator('ko').compare;
+  rows.sort(sortKey?(a,b)=>b[sortKey]-a[sortKey]:(a,b)=>compare(a.p.name,b.p.name)||compare(a.hospitalName,b.hospitalName));
   return rows;
 }
 function renderPrice(){
-  ensureV6State();
   visiblePriceRows=buildPriceRows();
-  const saleAvg=visiblePriceRows.reduce((a,r)=>a+getHospitalPrice(r.productId,r.hospitalName),0)/(visiblePriceRows.length||1);
-  const purAvg=visiblePriceRows.reduce((a,r)=>a+purchasePrice(productById(r.productId)),0)/(visiblePriceRows.length||1);
+  renderPricePage();
+}
+function renderPricePage(){
+  const saleAvg=visiblePriceRows.reduce((a,r)=>a+r.sale,0)/(visiblePriceRows.length||1);
+  const purAvg=visiblePriceRows.reduce((a,r)=>a+r.pur,0)/(visiblePriceRows.length||1);
   const marginRate=saleAvg?((saleAvg-purAvg)/saleAvg*100):0;
   byId('priceCount').textContent=qty(visiblePriceRows.length);
   byId('avgSalePrice').textContent=money(Math.round(saleAvg));
   byId('avgPurchasePrice').textContent=money(Math.round(purAvg));
   byId('avgMarginRate').textContent=marginRate.toFixed(1)+'%';
-  byId('priceTable').innerHTML=dkPage('prices',visiblePriceRows,renderPrice).map((r,idx)=>{
-    const p=productById(r.productId);
-    const sale=dkPriceSale(p,r.hospitalName);
-    const pur=purchasePrice(p);
-    const margin=sale-pur;
+  byId('priceTable').innerHTML=dkPage('prices',visiblePriceRows,renderPricePage).map(r=>{
+    const {p,sale,pur,margin,meta}=r;
     const rate=sale?(margin/sale*100):0;
-    const rowKey=`${r.hospitalName}__${r.productId}`, meta=dkPriceMeta(p,r.hospitalName);
+    const rowKey=`${r.hospitalName}__${r.productId}`;
     return `<tr>
       <td>${dkText(r.hospitalName||'기본')}</td><td>${dkText(p.franchise)}</td><td>${dkText(p.category)}</td><td>${dkText(p.category2)}</td><td>${dkText(dkUpn(p))}</td><td>${dkText(p.name)}</td>
       <td><input type="number" min="0" value="${sale}" data-key="${dkText(rowKey)}" data-hospital="${dkText(r.hospitalName)}" data-product="${dkText(p.id)}" class="price-sale-input" oninput="recalcPriceRow(this)"></td>
@@ -102,8 +107,8 @@ function saveAllVisiblePrices(){
 }
 function exportPriceCSV(){
   const rows=buildPriceRows().map(r=>{
-    const p=productById(r.productId), meta=dkPriceMeta(p,r.hospitalName), sale=dkPriceSale(p,r.hospitalName);
-    return [r.hospitalName||'기본',p.franchise,p.category,p.category2,dkUpn(p),p.name,sale,purchasePrice(p),meta.priceEffectiveDate,meta.priceUpdatedAt];
+    const {p,meta,sale,pur}=r;
+    return [r.hospitalName||'기본',p.franchise,p.category,p.category2,dkUpn(p),p.name,sale,pur,meta.priceEffectiveDate,meta.priceUpdatedAt];
   });
   dkExcel('단가 목록',['위치','Franchise','카테고리','카테고리2','UPN','제품명','판매단가','매입단가','적용일','수정일시'],rows);
 }
