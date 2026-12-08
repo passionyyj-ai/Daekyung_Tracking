@@ -187,3 +187,9 @@
 .main > .account-header .cloud-user{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .main > .account-header .header-logout{flex:none}
 @media print{.main > .account-header{display:none}}
+#hospitalEditor{width:min(700px,94vw)}
+#hospitalEditor h2{margin:0 0 16px;font-size:20px}
+#hospitalEditor .row-4{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#hospitalEditor .hospital-address{grid-column:1/-1}
+.hospital-editor-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+@media(max-width:500px){#hospitalEditor .row-4{grid-template-columns:1fr}}

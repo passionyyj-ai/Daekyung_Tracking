@@ -10,18 +10,17 @@ function renderHospital(){
   </tr>`).join('')||'<tr><td colspan="9" class="empty">거래처 정보가 없습니다.</td></tr>';
 }
 
-function editHospital(i){
-  const h=state.hospitals[i]; if(!h)return;
-  byId('hCode').value=h.code||'';
-  byId('hName').value=h.name||'';
-  byId('hManager').value=h.manager||'';
-  byId('hPhone').value=h.phone||'';
-  byId('hAddress').value=h.address||'';
-  byId('hMemo').value=h.memo||'';
-  byId('hStatus').value=h.tradeEnded===true?'ended':'active';
-  byId('hTab').value=h.hideTopTab===true?'hidden':'visible';
-  byId('hCode').dataset.originalCode=h.code||'';
-  byId('hName').dataset.originalName=h.name||'';
+let hospitalBeingEdited=null;
+
+function editHospital(index){
+  const hospital=state.hospitals[index];
+  if(!hospital)return;
+  hospitalBeingEdited={code:hospital.code,name:hospital.name};
+  const values={Code:hospital.code,Name:hospital.name,Manager:hospital.manager,Phone:hospital.phone,
+    Address:hospital.address,Memo:hospital.memo,Status:hospital.tradeEnded===true?'ended':'active',
+    Tab:hospital.hideTopTab===true?'hidden':'visible'};
+  for(const [field,value] of Object.entries(values))byId('he'+field).value=value??'';
+  byId('hospitalEditor').showModal();
 }
 
 function migrateHospitalReferences(oldName,newName){
@@ -44,38 +43,45 @@ function migrateHospitalReferences(oldName,newName){
   }));
 }
 
-function saveHospital(){
+function saveHospital(editing=false){
   ensureHospitalState();
-  const code=byId('hCode').value.trim()||`H${String(state.hospitals.length+1).padStart(3,'0')}`;
-  const name=byId('hName').value.trim();
+  const field=name=>byId((editing?'he':'h')+name);
+  const original=editing?hospitalBeingEdited:null;
+  const code=field('Code').value.trim()||nextHospitalCode(new Set(state.hospitals.map(h=>h.code)));
+  const name=field('Name').value.trim();
   if(!name)return alert('거래처명을 입력하세요.');
-  const originalCode=byId('hCode').dataset.originalCode||code;
-  let h=state.hospitals.find(x=>x.code===originalCode)||state.hospitals.find(x=>x.code===code)||state.hospitals.find(x=>x.name===name);
-  const oldName=h?.name||byId('hName').dataset.originalName||name;
+  let h=original?state.hospitals.find(item=>item.code===original.code&&item.name===original.name):null;
+  if(editing&&!h)return alert('수정할 거래처 정보가 변경되었습니다. 목록에서 다시 열어 주세요.');
+  if(state.hospitals.some(item=>item!==h&&(item.code===code||item.name===name))){
+    return alert('이미 등록된 거래처 코드 또는 이름입니다.');
+  }
+  const oldName=h?.name||name;
   if(!h){h={code,name};state.hospitals.push(h);}
   const before={location:oldName,status:h.tradeEnded===true?'거래 종료':'거래 중',topTab:h.hideTopTab===true?'숨김':'표시'};
   migrateHospitalReferences(oldName,name);
   h.code=code;
   h.name=name;
-  h.manager=byId('hManager').value;
-  h.phone=byId('hPhone').value;
-  h.address=byId('hAddress').value;
-  h.memo=byId('hMemo').value;
+  h.manager=field('Manager').value;
+  h.phone=field('Phone').value;
+  h.address=field('Address').value;
+  h.memo=field('Memo').value;
   sortHospitalMaster();
-  h.tradeEnded=byId('hStatus').value==='ended';
-  h.hideTopTab=byId('hTab').value==='hidden';
+  h.tradeEnded=field('Status').value==='ended';
+  h.hideTopTab=field('Tab').value==='hidden';
   const after={location:name,status:h.tradeEnded?'거래 종료':'거래 중',topTab:h.hideTopTab?'숨김':'표시'};
   addHistory('병원저장',name,1,{before,after});
   if((h.hideTopTab||oldName!==name)&&sessionStorage.getItem('dkSelectedHospital')===oldName){
     sessionStorage.setItem('dkSelectedHospital',h.hideTopTab?'':name);
   }
   window.dispatchEvent(new CustomEvent('dk-state-updated',{detail:{source:'hospital-save'}}));
-  byId('hStatus').value='active';
-  byId('hTab').value='visible';
   renderHospital();
-  ['hCode','hName','hManager','hPhone','hAddress','hMemo'].forEach(id=>{byId(id).value='';});
-  delete byId('hCode').dataset.originalCode;
-  delete byId('hName').dataset.originalName;
+  if(editing){
+    byId('hospitalEditor').close();
+  }else{
+    for(const name of ['Code','Name','Manager','Phone','Address','Memo'])field(name).value='';
+    field('Status').value='active';
+    field('Tab').value='visible';
+  }
 }
 
 function hospitalUploadValue(row, keys){
@@ -164,4 +170,9 @@ function uploadHospitalExcel(event){
   });
 }
 
-document.addEventListener('DOMContentLoaded',renderHospital);
+document.addEventListener('DOMContentLoaded',()=>{
+  const dialog=byId('hospitalEditor');
+  dialog.addEventListener('close',()=>{hospitalBeingEdited=null;});
+  byId('hospitalEditForm').addEventListener('submit',event=>{event.preventDefault();saveHospital(true);});
+  renderHospital();
+});
