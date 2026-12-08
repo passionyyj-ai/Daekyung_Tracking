@@ -92,6 +92,7 @@ function outboundRowStatus(row,existing=existingOutboundKeys()){
   if(!group?.productId)return {key:'unmatched',label:'품목 매칭 필요'};
   if(group?.customerCode && !dkIncludesLocation(state.hospitals.find(h=>String(h.code)===String(group.customerCode))?.name))return {key:'invalid',label:'다른 거래처'};
   if(!group?.customerCode)return {key:'unmatched',label:'거래처 매칭 필요'};
+  if(dkTradeEnded(state.hospitals.find(h=>String(h.code)===String(group.customerCode))?.name))return {key:'invalid',label:'거래 종료'};
   if(isMonthClosed(row.date))return {key:'closed',label:'마감월'};
   if(existing.has(outboundSourceKey(row))||existing.has(outboundLegacySourceKey(row))||(state.transactions||[]).some(tx=>String(tx.id)===outboundSourceId(row)))return {key:'duplicate',label:'이미 등록'};
   return {key:'ready',label:'등록 가능'};

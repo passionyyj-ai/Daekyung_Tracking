@@ -64,6 +64,7 @@ function dkUploadValidate(type, sources, mode) {
     if (!issue && ['입출고','미정리 재고'].includes(type)) {
       if (product.active === false || !item.date || !Number.isSafeInteger(item.qty) || item.qty <= 0 ||
           get('유효기간') && (!item.expiryDate || !item.lotNo)) issue = '사용 상태, 거래일자, 수량, LOT·유효기간을 확인하세요.';
+      else if (dkTradeEnded(item.location)) issue = '거래 종료된 거래처입니다.';
       else if (isMonthClosed(item.date)) issue = '마감된 월입니다.';
       else if (type === '미정리 재고' && !dkPreparePending(item)) issue = '미정리 사유를 입력하세요.';
       else if (type === '입출고' && (!['입고','사용','선납','회수','조정(+)','조정(-)'].includes(item.type) ||

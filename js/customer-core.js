@@ -143,7 +143,8 @@ function dkCustomerBar(){
   let nav=byId('dkCustomerBar');
   if(!nav){nav=document.createElement('nav');nav.id='dkCustomerBar';nav.setAttribute('aria-label','납품 거래처 선택');main.prepend(nav);}
   const selected=dkCustomer();
-  const names=[...new Set([...getLocations(),...(state.transactions||[]).map(t=>t.location),selected])].filter(n=>n&&n!=='사무실');
+  const hidden=new Set((state.hospitals||[]).filter(h=>h.hideTopTab===true).map(h=>h.name));
+  const names=[...new Set([...getLocations(),...(state.transactions||[]).map(t=>t.location),selected])].filter(n=>n&&n!=='사무실'&&!hidden.has(n));
   nav.replaceChildren();
   for(const name of ['',...names]){
     const button=document.createElement('button');

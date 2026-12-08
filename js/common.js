@@ -7,7 +7,17 @@ const HOSPITALS = ['경북대','영대','동산','기타'];
 // 위치/병원 선택값은 거래처 Master를 단일 기준으로 사용한다.
 // 기존 데이터와의 호환을 위해 병원 정보가 없을 때만 기본 위치를 사용한다.
 function dkCustomer(){
-  try {return sessionStorage.getItem('dkSelectedHospital') || '';} catch {return '';}
+  try {
+    const selected=sessionStorage.getItem('dkSelectedHospital')||'';
+    if(selected && state?.hospitals?.some(h=>h.name===selected&&h.hideTopTab===true)){
+      sessionStorage.removeItem('dkSelectedHospital');
+      return '';
+    }
+    return selected;
+  } catch {return '';}
+}
+function dkTradeEnded(location){
+  return state.hospitals?.some(h=>h.name===location&&h.tradeEnded===true)===true;
 }
 function dkIncludesLocation(location){return !dkCustomer() || dkCustomer()===location;}
 function dkLocations(){return dkCustomer()?[dkCustomer()]:getLocations();}

@@ -82,6 +82,7 @@ function dkSubmitPending(event) {
     date:byId('dkDate').value,location:dkCustomer()||byId('dkPendingLocation').value,productId:byId('dkProduct').value,
     qty:Number(byId('dkQty').value),memo:byId('dkMemo').value.trim(),lotNo:byId('dkLot').value.trim(),expiryDate:byId('dkExpiry').value
   });
+  if(dkTradeEnded(dkCustomer()||byId('dkPendingLocation').value))return alert('거래 종료된 거래처에는 신규 등록할 수 없습니다.');
   if (!row) return alert('품목, 위치, 날짜, 수량, 사유와 LOT 정보를 확인하세요.');
   if (!ensureMonthOpen(row.date,'미정리 재고를 등록')) return;
   const product = productById(row.productId), remaining = currentQty(product,row.location)-row.qty;
@@ -163,7 +164,7 @@ function dkHistoryChange(value,other){
   if(value===undefined||value===null)return '—';
   if(typeof value!=='object')return String(value);
   if(Array.isArray(value))return value.map(item=>dkHistoryChange(item)).join(' / ')||'—';
-  const labels={date:'거래일',location:'위치',hospital:'거래처',productId:'제품',qty:'수량',memo:'사유·비고',status:'상태',resolutionType:'확정 유형',confirmedAt:'확정 일시',resolvedAt:'정리 일시',type:'구분',lotNo:'LOT',expiryDate:'유효기간',upn:'UPN',name:'제품명',franchise:'Franchise',category:'카테고리',category2:'카테고리2',active:'사용 상태',purchase:'매입단가',sale:'판매단가',purchasePrice:'매입단가',defaultSalePrice:'기본판매단가',effective:'적용일',stock:'재고',base:'기준재고',total:'전체',success:'성공',failed:'오류',duplicates:'중복',before:'변경 전',after:'변경 후',changes:'상세 변경'};
+  const labels={date:'거래일',location:'위치',hospital:'거래처',productId:'제품',qty:'수량',memo:'사유·비고',status:'상태',topTab:'상단 버튼',resolutionType:'확정 유형',confirmedAt:'확정 일시',resolvedAt:'정리 일시',type:'구분',lotNo:'LOT',expiryDate:'유효기간',upn:'UPN',name:'제품명',franchise:'Franchise',category:'카테고리',category2:'카테고리2',active:'사용 상태',purchase:'매입단가',sale:'판매단가',purchasePrice:'매입단가',defaultSalePrice:'기본판매단가',effective:'적용일',stock:'재고',base:'기준재고',total:'전체',success:'성공',failed:'오류',duplicates:'중복',before:'변경 전',after:'변경 후',changes:'상세 변경'};
   const lines=[];
   for(const [key,label] of Object.entries(labels)){
     const v=value[key];

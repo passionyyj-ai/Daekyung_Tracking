@@ -5,8 +5,9 @@ function renderHospital(){
   byId('hospitalTable').innerHTML=state.hospitals.map((h,i)=>!dkIncludesLocation(h.name)?"":`<tr>
     <td>${h.code||''}</td><td>${h.name||''}</td><td>${h.manager||''}</td>
     <td>${h.phone||''}</td><td>${h.address||''}</td><td>${h.memo||''}</td>
+    <td>${h.tradeEnded===true?"거래 종료":"거래 중"}</td><td>${h.hideTopTab===true?"숨김":"표시"}</td>
     <td><button class="btn small-btn" onclick="editHospital(${i})">수정</button></td>
-  </tr>`).join('')||'<tr><td colspan="7" class="empty">거래처 정보가 없습니다.</td></tr>';
+  </tr>`).join('')||'<tr><td colspan="9" class="empty">거래처 정보가 없습니다.</td></tr>';
 }
 
 function editHospital(i){
@@ -17,6 +18,8 @@ function editHospital(i){
   byId('hPhone').value=h.phone||'';
   byId('hAddress').value=h.address||'';
   byId('hMemo').value=h.memo||'';
+  byId('hStatus').value=h.tradeEnded===true?'ended':'active';
+  byId('hTab').value=h.hideTopTab===true?'hidden':'visible';
   byId('hCode').dataset.originalCode=h.code||'';
   byId('hName').dataset.originalName=h.name||'';
 }
@@ -50,6 +53,7 @@ function saveHospital(){
   let h=state.hospitals.find(x=>x.code===originalCode)||state.hospitals.find(x=>x.code===code)||state.hospitals.find(x=>x.name===name);
   const oldName=h?.name||byId('hName').dataset.originalName||name;
   if(!h){h={code,name};state.hospitals.push(h);}
+  const before={location:oldName,status:h.tradeEnded===true?'거래 종료':'거래 중',topTab:h.hideTopTab===true?'숨김':'표시'};
   migrateHospitalReferences(oldName,name);
   h.code=code;
   h.name=name;
@@ -58,7 +62,16 @@ function saveHospital(){
   h.address=byId('hAddress').value;
   h.memo=byId('hMemo').value;
   sortHospitalMaster();
-  addHistory('병원저장',name,1);
+  h.tradeEnded=byId('hStatus').value==='ended';
+  h.hideTopTab=byId('hTab').value==='hidden';
+  const after={location:name,status:h.tradeEnded?'거래 종료':'거래 중',topTab:h.hideTopTab?'숨김':'표시'};
+  addHistory('병원저장',name,1,{before,after});
+  if((h.hideTopTab||oldName!==name)&&sessionStorage.getItem('dkSelectedHospital')===oldName){
+    sessionStorage.setItem('dkSelectedHospital',h.hideTopTab?'':name);
+  }
+  window.dispatchEvent(new CustomEvent('dk-state-updated',{detail:{source:'hospital-save'}}));
+  byId('hStatus').value='active';
+  byId('hTab').value='visible';
   renderHospital();
   ['hCode','hName','hManager','hPhone','hAddress','hMemo'].forEach(id=>{byId(id).value='';});
   delete byId('hCode').dataset.originalCode;

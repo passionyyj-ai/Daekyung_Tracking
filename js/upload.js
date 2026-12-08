@@ -66,6 +66,7 @@ function addManualTx(){
   if(editingTransactionId){
     const index=state.transactions.findIndex(row=>String(row.id)===String(editingTransactionId));
     if(index<0)return alert('수정할 거래를 찾을 수 없습니다. 화면을 새로고침한 뒤 다시 시도하세요.');
+    if(state.transactions[index].location!==tx.location&&dkTradeEnded(tx.location))return alert('거래 종료된 거래처로 이동할 수 없습니다.');
     if(!ensureMonthOpen(state.transactions[index].date,'기존 거래를 수정'))return;
     if(!confirmManualTxStock(tx,state.transactions[index]))return;
     tx.id=state.transactions[index].id;
@@ -74,6 +75,7 @@ function addManualTx(){
     state.transactions[index]=Object.assign({},before,tx);
     addHistory('거래수정', `${productById(tx.productId).name} / ${tx.location} / ${tx.type}`, 1,{before,after:state.transactions[index]});
   }else{
+    if(dkTradeEnded(tx.location))return alert('거래 종료된 거래처에는 새 거래를 등록할 수 없습니다.');
     if(!confirmManualTxStock(tx))return;
     tx.id=createEventId('tx');
     tx.createdAt=now;
