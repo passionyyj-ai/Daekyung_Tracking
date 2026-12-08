@@ -7,13 +7,13 @@ function dkPriceMeta(p,hospital){
 function selectedHospitals(){
   ensureV6State();
   const h = dkCustomer() || byId('priceHospital')?.value || '';
-  return h ? state.hospitals.filter(x=>x.name===h) : state.hospitals;
+  return state.hospitals.filter(x=>String(x?.name??'').trim() && (!h || x.name===h));
 }
 function buildPriceRows(){
   ensureV6State();
   const cat=byId('priceCat')?.value || '';
   const kw=String(byId('priceSearch')?.value||'').toLowerCase().trim();
-  const hospitals=[...selectedHospitals()];
+  const hospitals=selectedHospitals();
   if(!dkCustomer()&&!byId('priceHospital').value)hospitals.unshift({name:''});
   const products=state.products.filter(p=>(!cat || (p.category||'미분류')===cat) && dkMatches(p,kw));
   const pricesByHospital=new Map();

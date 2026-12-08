@@ -2,9 +2,9 @@ function renderHospital(){
   ensureV6State();
   ensureHospitalState();
   sortHospitalMaster();
-  byId('hospitalTable').innerHTML=state.hospitals.map((h,i)=>!dkIncludesLocation(h.name)?"":`<tr>
-    <td>${h.code||''}</td><td>${h.name||''}</td><td>${h.manager||''}</td>
-    <td>${h.phone||''}</td><td>${h.address||''}</td><td>${h.memo||''}</td>
+  byId('hospitalTable').innerHTML=state.hospitals.map((h,i)=>!String(h?.name??'').trim()||!dkIncludesLocation(h.name)?'':`<tr>
+    <td>${dkText(h.code)}</td><td>${dkText(h.name)}</td><td>${dkText(h.manager)}</td>
+    <td>${dkText(h.phone)}</td><td>${dkText(h.address)}</td><td>${dkText(h.memo)}</td>
     <td>${h.tradeEnded===true?"거래 종료":"거래 중"}</td><td>${h.hideTopTab===true?"숨김":"표시"}</td>
     <td><button class="btn small-btn" onclick="editHospital(${i})">수정</button></td>
   </tr>`).join('')||'<tr><td colspan="9" class="empty">거래처 정보가 없습니다.</td></tr>';
