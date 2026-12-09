@@ -164,7 +164,7 @@ function dkHistoryChange(value,other){
   if(value===undefined||value===null)return '—';
   if(typeof value!=='object')return String(value);
   if(Array.isArray(value))return value.map(item=>dkHistoryChange(item)).join(' / ')||'—';
-  const labels={date:'거래일',location:'위치',hospital:'거래처',productId:'제품',qty:'수량',memo:'사유·비고',status:'상태',topTab:'상단 버튼',resolutionType:'확정 유형',confirmedAt:'확정 일시',resolvedAt:'정리 일시',type:'구분',lotNo:'LOT',expiryDate:'유효기간',upn:'UPN',name:'제품명',franchise:'Franchise',category:'카테고리',category2:'카테고리2',active:'사용 상태',purchase:'매입단가',sale:'판매단가',purchasePrice:'매입단가',defaultSalePrice:'기본판매단가',effective:'적용일',stock:'재고',base:'기준재고',total:'전체',success:'성공',failed:'오류',duplicates:'중복',before:'변경 전',after:'변경 후',changes:'상세 변경'};
+  const labels={date:'거래일',location:'위치',hospital:'거래처',productId:'제품',qty:'수량',content:'내용',count:'건수',manager:'이력 관리자',memo:'사유·비고',status:'상태',topTab:'상단 버튼',resolutionType:'확정 유형',confirmedAt:'확정 일시',resolvedAt:'정리 일시',type:'구분',lotNo:'LOT',expiryDate:'유효기간',upn:'UPN',name:'제품명',franchise:'Franchise',category:'카테고리',category2:'카테고리2',active:'사용 상태',purchase:'매입단가',sale:'판매단가',purchasePrice:'매입단가',defaultSalePrice:'기본판매단가',effective:'적용일',stock:'재고',base:'기준재고',total:'전체',success:'성공',failed:'오류',duplicates:'중복',before:'변경 전',after:'변경 후',changes:'상세 변경'};
   const lines=[];
   for(const [key,label] of Object.entries(labels)){
     const v=value[key];
@@ -179,12 +179,87 @@ function dkHistoryChange(value,other){
   return lines.join(' · ')||'—';
 }
 
+const DK_HISTORY_PROTECTED_TYPES = ['이력 수정','이력 삭제','이력 관리자 지정'];
+let dkHistoryRows = [];
+
+function dkHistoryManager() {
+  return state.settings?.historyManager || null;
+}
+
+// 이력 수정·삭제는 환경설정에서 지정한 관리자 1명만 할 수 있다.
+// Cloud를 사용하지 않는 로컬 모드에서는 기존 화면과 같이 제한하지 않는다.
+function dkCanManageHistory() {
+  const cloud = window.DKCloud?.status;
+  if (!cloud?.configured) return true;
+  const profile = cloud.profile, manager = dkHistoryManager();
+  return !!(profile && manager && profile.is_active !== false && profile.role === 'admin' && String(profile.id) === String(manager.id));
+}
+
+function dkHistoryActor() {
+  const profile = window.DKCloud?.status?.profile;
+  return profile ? {id:profile.id, username:profile.username, displayName:profile.display_name || profile.username} : {id:'', username:'local', displayName:'로컬 사용자'};
+}
+
+function dkHistorySnapshot(row) {
+  return {time:row.time, type:row.type, content:row.content, count:row.count};
+}
+
+function dkOpenHistoryEditor(index) {
+  const row = dkHistoryRows[index];
+  if (!row || !dkCanManageHistory() || DK_HISTORY_PROTECTED_TYPES.includes(row.type)) return;
+  const panel = byId('dkHistoryEditor');
+  panel.dataset.id = row.id;
+  byId('dkHistoryEditTime').textContent = row.time || '';
+  byId('dkHistoryEditType').value = row.type || '';
+  byId('dkHistoryEditContent').value = row.content || '';
+  byId('dkHistoryEditCount').value = Number(row.count || 0);
+  byId('dkHistoryEditReason').value = '';
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({block:'nearest'});
+}
+
+function dkCloseHistoryEditor() {
+  const panel = byId('dkHistoryEditor');
+  if (!panel) return;
+  panel.classList.add('hidden');
+  panel.dataset.id = '';
+}
+
+function dkApplyHistoryChange(action) {
+  if (!dkCanManageHistory()) return alert('이력 수정·삭제 권한이 없습니다.');
+  const panel = byId('dkHistoryEditor');
+  const row = state.history.find(h => String(h.id) === String(panel.dataset.id));
+  if (!row || row.deletedAt || DK_HISTORY_PROTECTED_TYPES.includes(row.type)) return dkCloseHistoryEditor();
+  const reason = byId('dkHistoryEditReason').value.trim();
+  if (!reason) return alert('수정·삭제 사유를 입력하세요.');
+  const before = dkHistorySnapshot(row), actor = dkHistoryActor(), now = new Date().toISOString();
+  if (action === 'delete') {
+    if (!confirm('이 이력을 삭제할까요?\n\n삭제 전 내용과 사유는 "이력 삭제" 기록으로 보존됩니다.')) return;
+    Object.assign(row, {deletedAt:now, deletedBy:actor, deleteReason:reason, updatedAt:now});
+    recordHistory('이력 삭제', (before.type || '') + ' / ' + (before.content || '') + ' (사유: ' + reason + ')', 1, {historyId:row.id, reason, actor, before, after:{status:'삭제'}});
+  } else {
+    const count = Number(byId('dkHistoryEditCount').value);
+    const after = {time:row.time, type:byId('dkHistoryEditType').value.trim(), content:byId('dkHistoryEditContent').value.trim(), count};
+    if (!after.type || !after.content) return alert('유형과 내용을 입력하세요.');
+    if (!Number.isInteger(count) || count < 0) return alert('건수는 0 이상의 정수로 입력하세요.');
+    if (DK_HISTORY_PROTECTED_TYPES.includes(after.type)) return alert('보호된 유형으로 변경할 수 없습니다.');
+    if (JSON.stringify(before) === JSON.stringify(after)) return alert('변경된 내용이 없습니다.');
+    Object.assign(row, {type:after.type, content:after.content, count, updatedAt:now, editedAt:now, editedBy:actor});
+    row.edits = [...(row.edits || []), {at:now, by:actor, reason, before}];
+    recordHistory('이력 수정', after.type + ' / ' + after.content + ' (사유: ' + reason + ')', 1, {historyId:row.id, reason, actor, before, after});
+  }
+  saveState('history-' + action);
+  dkCloseHistoryEditor();
+  renderHistory();
+}
+
 function renderHistory() {
   const types = byId('dkType'), selected = types.value, query = byId('dkQuery').value.trim().toLowerCase();
-  types.innerHTML = dkOptions(state.history.map(row => row.type));
+  const visible = state.history.filter(row => !row.deletedAt);
+  types.innerHTML = dkOptions(visible.map(row => row.type));
   types.value = selected;
   const start = byId('dkFrom').value, end = byId('dkTo').value;
-  dkShown = state.history.filter(row => {
+  dkHistoryRows = visible.filter(row => {
     const date = dkHistoryDate(row);
     if(dkCustomer()){
       const d=row.details||{}, linked=[row.location,d.hospital,d.location,d.before?.location,d.after?.location,...(d.after?.changes||[]).map(v=>v.location||v.hospital)];
@@ -193,8 +268,30 @@ function renderHistory() {
     return (!start || date && date >= start) && (!end || date && date <= end) &&
       (!types.value || row.type === types.value) &&
       [row.content,row.type,JSON.stringify(row.details || '')].some(x => String(x || '').toLowerCase().includes(query));
-  }).map(r => [r.time,r.type,r.content,r.count,dkHistoryChange(r.details?.before,r.details?.after),dkHistoryChange(r.details?.after,r.details?.before)]);
-  dkList('history',dkShown,renderHistory);
+  });
+  dkShown = dkHistoryRows.map(r => [r.time,r.type,r.content+(r.editedAt?' (수정됨)':''),r.count,dkHistoryChange(r.details?.before,r.details?.after),dkHistoryChange(r.details?.after,r.details?.before)]);
+  const canManage = dkCanManageHistory();
+  const head = byId('historyBody')?.closest('table')?.querySelector('thead th:last-child');
+  if (head) head.classList.toggle('hidden', !canManage);
+  const note = byId('dkHistoryManagerNote');
+  if (note) {
+    const manager = dkHistoryManager();
+    note.textContent = !window.DKCloud?.status?.configured ? '로컬 모드에서는 이력 수정·삭제가 제한되지 않습니다.' : manager ? '이력 관리자: ' + (manager.displayName || manager.username) + (canManage ? ' (현재 로그인 계정)' : '') : '이력 관리자가 지정되지 않았습니다. 이력은 조회만 가능합니다.';
+  }
+  dkList('history',dkShown,renderHistory,canManage ? i => {
+    const index = dkPageOffset('history')+i, row = dkHistoryRows[index];
+    return DK_HISTORY_PROTECTED_TYPES.includes(row.type) ? '보호됨' : '<button type="button" class="btn small-btn" onclick="dkOpenHistoryEditor('+index+')">수정·삭제</button>';
+  } : null);
+}
+
+function dkHistoryEditorHtml() {
+  return '<div class="card compact hidden dk-history-editor" id="dkHistoryEditor"><h3>이력 수정·삭제</h3>'+
+    '<p class="hint">처리 일시: <span id="dkHistoryEditTime"></span> · 변경 전 내용과 사유는 별도 이력으로 자동 보존됩니다.</p><div class="dk-controls">'+
+    dkLabel('유형',dkInput('dkHistoryEditType'))+dkLabel('내용',dkInput('dkHistoryEditContent'))+
+    dkLabel('건수',dkInput('dkHistoryEditCount','number','min="0" step="1"'))+dkLabel('사유 (필수)',dkInput('dkHistoryEditReason'))+
+    '<button type="button" class="btn primary" id="dkHistoryEditSave">수정 저장</button>'+
+    '<button type="button" class="btn danger" id="dkHistoryEditDelete">삭제</button>'+
+    '<button type="button" class="btn" id="dkHistoryEditCancel">취소</button></div></div>';
 }
 
 function initCustomerPage() {
@@ -231,7 +328,10 @@ function initCustomerPage() {
     root.innerHTML = '<form class="card dk-controls" id="dkFilters">'+dateFilters+dkLabel('유형',dkSelect('dkType'))+
       dkLabel('내용',dkInput('dkQuery','search','placeholder="내용, 제품명, LOT 검색"'))+filters+
       '</form><div class="card"><div class="section-heading-row"><h3>변경 및 처리 이력</h3>'+dkDownloadButton()+'</div>'+
-      dkTable(dkReportColumns.history,'history')+'</div>';
+      '<p class="hint" id="dkHistoryManagerNote"></p>'+dkHistoryEditorHtml()+dkTable([...dkReportColumns.history,'관리'],'history')+'</div>';
+    byId('dkHistoryEditCancel').onclick = dkCloseHistoryEditor;
+    byId('dkHistoryEditSave').onclick = () => dkApplyHistoryChange('edit');
+    byId('dkHistoryEditDelete').onclick = () => dkApplyHistoryChange('delete');
   }
   const render = {expiry:renderExpiry,pending:renderPending,history:renderHistory}[page];
   const form = byId('dkFilters');
