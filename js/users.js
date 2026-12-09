@@ -31,7 +31,7 @@
   async function load(){
     if(loading)return;
     loading=true;
-    try{const data=await invoke({action:'list'});rows=data.users||[];emailSupported=data.recovery_email_supported===true;render();$('userMessage').textContent=emailSupported?'':'이메일 등록을 사용하려면 Supabase admin-users 함수를 최신본으로 배포하세요.';}
+    try{const data=await invoke({action:'list'});rows=data.users||[];emailSupported=data.recovery_email_supported===true;render();renderHistoryManager();$('userMessage').textContent=emailSupported?'':'이메일 등록을 사용하려면 Supabase admin-users 함수를 최신본으로 배포하세요.';}
     catch(e){if(!rows.length&&$('userMessage'))$('userMessage').textContent='사용자 조회 실패: '+(e.message||e);}
     finally{loading=false;}
   }
@@ -52,6 +52,28 @@
     try{await invoke(payload);$('userMessage').textContent='저장되었습니다.';clear();await load();}catch(e){$('userMessage').textContent='저장 실패: '+(e.message||e);}
   }
   async function resetPassword(){const id=$('userId').value,password=$('userPassword').value;if(!id)return alert('사용자를 먼저 선택하세요.');if(!password)return alert('새 비밀번호를 입력하세요.');try{await invoke({action:'reset-password',id,password});$('userMessage').textContent='비밀번호를 변경했습니다.';$('userPassword').value='';}catch(e){$('userMessage').textContent='변경 실패: '+(e.message||e);}}
+  function renderHistoryManager(){
+    const select=$('historyManagerSelect');if(!select)return;
+    const current=state.settings?.historyManager||null;
+    const admins=rows.filter(u=>u.role==='admin'&&u.is_active);
+    if(current&&!admins.some(u=>String(u.id)===String(current.id)))admins.push({id:current.id,username:current.username,display_name:(current.displayName||current.username)+' (현재 지정, 관리자 아님 또는 중지)'});
+    select.innerHTML='<option value="">지정 안 함 (전원 조회 전용)</option>'+admins.map(u=>`<option value="${escape(u.id)}">${escape(u.display_name||u.username)} (${escape(u.username)})</option>`).join('');
+    select.value=current?String(current.id):'';
+    $('historyManagerMessage').textContent=current?`현재 이력 관리자: ${current.displayName||current.username}`:'이력 관리자가 지정되지 않아 모든 사용자가 조회만 할 수 있습니다.';
+  }
+  function saveHistoryManager(){
+    const select=$('historyManagerSelect');if(!select)return;
+    const before=state.settings?.historyManager||null;
+    const u=rows.find(x=>String(x.id)===select.value);
+    if(select.value&&(!u||u.role!=='admin'||!u.is_active))return alert('사용 중인 관리자 계정만 지정할 수 있습니다.');
+    const profile=window.DKCloud?.status?.profile;
+    const next=u?{id:u.id,username:u.username,displayName:u.display_name||u.username,assignedAt:new Date().toISOString(),assignedBy:profile?.username||''}:null;
+    if(String(before?.id||'')===String(next?.id||''))return;
+    state.settings=state.settings||{};
+    state.settings.historyManager=next;
+    recordHistory('이력 관리자 지정',next?`${next.displayName} (${next.username})`:'지정 해제',1,{before:{manager:before?before.displayName:'지정 안 함'},after:{manager:next?next.displayName:'지정 안 함'},actor:profile?{id:profile.id,username:profile.username}:null});
+    saveState('history-manager');renderHistoryManager();
+  }
   function renderRoleAccess(){
     const target=$('roleAccessTable');if(!target||!window.DK_MENU_DEFS)return;
     const roles=['admin','inventory','sales','viewer'];
@@ -67,6 +89,6 @@
     saveState('role-access');$('roleAccessMessage').textContent='권한별 메뉴 접근 설정을 저장했습니다.';renderRoleAccess();
   }
   function resetRoleAccess(){if(!confirm('권한별 메뉴 접근 설정을 기본값으로 되돌릴까요?'))return;state.settings=state.settings||{};delete state.settings.roleMenuAccess;saveState('role-access-reset');renderRoleAccess();$('roleAccessMessage').textContent='기본 권한 설정으로 되돌렸습니다.';}
-  window.DKUsers={load,edit,save,clear,resetPassword,renderRoleAccess,saveRoleAccess,resetRoleAccess};
+  window.DKUsers={load,edit,save,clear,resetPassword,renderHistoryManager,saveHistoryManager,renderRoleAccess,saveRoleAccess,resetRoleAccess};
   document.addEventListener('DOMContentLoaded',()=>{setTimeout(load,500);setTimeout(renderRoleAccess,650);});
 })();
