@@ -149,8 +149,8 @@ function dkExpiryCards(rows, moneyView = false) {
     const active = rows.filter(r => r.status === status && r.count > 0);
     const units = active.reduce((n,r) => n + r.count,0);
     const value = active.reduce((n,r) => n + r.count * Number(r.product?.purchasePrice || 0),0);
-    return '<div class="card dk-metric tone-' + i + '"><span>' + status + '</span><strong>' + qty(units) +
-      ' EA</strong><small>' + (moneyView ? money(value) + '원' : qty(active.length) + '건') + '</small></div>';
+    return '<div class="card dk-metric dk-expiry-card tone-' + i + '"><span>' + status + '</span><strong>' + qty(units) +
+      ' <small>EA</small></strong><small>' + (moneyView ? money(value) + '원' : qty(active.length) + '건') + '</small></div>';
   }).join('');
 }
 function dkCustomerBar(){
