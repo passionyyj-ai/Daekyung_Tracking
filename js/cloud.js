@@ -157,14 +157,162 @@
     try { await signOut({local:true,redirect:false}); return {signedOut:true}; }
     catch { return {signedOut:false}; }
   }
+
+  /* ===== v13 행 단위 동기화 (거래 · 미정리 재고 · 이력) =====
+     settings.tableSync === true 인 워크스페이스에서만 동작합니다(이전 도구가 설정).
+     DK_CLOUD_CONFIG.tableSync === false 이면 강제로 끕니다(되돌리기용 스위치). */
+  const ROW_TABLES={
+    transactions:{table:'dk_transactions',columns:r=>({tx_date:r.date||null,location:r.location||null,tx_type:r.type||null,product_id:r.productId||null,qty:Number.isFinite(Number(r.qty))?Number(r.qty):null})},
+    overuses:{table:'dk_overuses',columns:r=>({occurred_on:r.date||null,location:r.location||null,product_id:r.productId||null,qty:Number.isFinite(Number(r.qty))?Number(r.qty):null,status:r.status||null})},
+    history:{table:'dk_history',columns:r=>({event_type:r.type||null,content:r.content==null?null:String(r.content),...(isIsoTime(r.createdAt)?{created_at:r.createdAt}:{})})}
+  };
+  const ROW_DELETED='__deleted__';
+  const ROW_PAGE=1000,ROW_CHUNK=500;
+  const rowSync={loaded:false,cursor:'',sigs:{transactions:new Map(),overuses:new Map(),history:new Map()}};
+  function isIsoTime(v){return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v)&&Number.isFinite(Date.parse(v));}
+  function stableStringify(value){
+    if(value===null||typeof value!=='object')return JSON.stringify(value===undefined?null:value);
+    if(Array.isArray(value))return '['+value.map(stableStringify).join(',')+']';
+    return '{'+Object.keys(value).filter(k=>value[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stableStringify(value[k])).join(',')+'}';
+  }
+  function tableSyncEnabled(stateData){
+    if(cfg.tableSync===false)return false;
+    return cfg.tableSync===true||stateData?.settings?.tableSync===true;
+  }
+  function stripRowArrays(stateData){
+    if(!stateData||typeof stateData!=='object')return stateData;
+    return Object.assign({},stateData,{transactions:[],overuses:[],history:[],deletedTransactionIds:[]});
+  }
+  function ensureRowId(kind,row){
+    if(row.id)return String(row.id);
+    row.id=`${kind==='history'?'history':kind==='overuses'?'overuse':'tx'}-legacy-${shortStableHash(stableStringify(row))}`;
+    return row.id;
+  }
+  function trackCursor(rows){for(const r of rows){if(r.updated_at&&r.updated_at>rowSync.cursor)rowSync.cursor=r.updated_at;}}
+  async function fetchRows(c,table,since){
+    const out=[];
+    for(let from=0;;from+=ROW_PAGE){
+      let q=c.from(table).select('id,data,updated_at,deleted_at').eq('workspace_id',cfg.workspaceId).order('updated_at',{ascending:true}).range(from,from+ROW_PAGE-1);
+      if(since)q=q.gt('updated_at',since);
+      const {data,error}=await q;if(error)throw error;
+      out.push(...(data||[]));
+      if(!data||data.length<ROW_PAGE)break;
+    }
+    return out;
+  }
+  // 전체 행을 읽어 state_data 배열을 채우고, 서버 기준 서명을 기록합니다.
+  async function pullAllRows(c,stateData){
+    const result=Object.assign({},stateData);
+    rowSync.cursor='';
+    for(const [key,def] of Object.entries(ROW_TABLES)){
+      const rows=await fetchRows(c,def.table,'');trackCursor(rows);
+      const sigs=new Map();
+      const live=[];
+      for(const r of rows){
+        const deleted=!!r.deleted_at;
+        sigs.set(String(r.id),deleted?ROW_DELETED:stableStringify(r.data));
+        if(!deleted)live.push(r.data);
+      }
+      rowSync.sigs[key]=sigs;
+      if(key==='transactions')result.deletedTransactionIds=rows.filter(r=>r.deleted_at).map(r=>String(r.id));
+      if(key==='history')live.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+      result[key]=live;
+    }
+    rowSync.loaded=true;
+    return result;
+  }
+  // 마지막 동기화 이후 다른 사용자가 바꾼 행을 현재 state에 반영합니다. 아직 올리지 않은 로컬 수정은 유지합니다.
+  async function pullRowChanges(c,stateData){
+    if(!rowSync.loaded)return 0;
+    let changed=0;
+    const since=rowSync.cursor;
+    for(const [key,def] of Object.entries(ROW_TABLES)){
+      const rows=await fetchRows(c,def.table,since);trackCursor(rows);
+      if(!rows.length)continue;
+      const list=Array.isArray(stateData[key])?stateData[key]:[];
+      const byId=new Map(list.map(r=>[String(r?.id||''),r]));
+      const sigs=rowSync.sigs[key];
+      for(const r of rows){
+        const id=String(r.id),local=byId.get(id),known=sigs.get(id);
+        if(local&&known!==undefined&&known!==ROW_DELETED&&stableStringify(local)!==known)continue;
+        if(r.deleted_at){
+          sigs.set(id,ROW_DELETED);
+          if(key==='history'){if(local){byId.set(id,r.data);changed++;}continue;}
+          if(byId.delete(id))changed++;
+          if(key==='transactions'){stateData.deletedTransactionIds=[...new Set([...(stateData.deletedTransactionIds||[]),id])];}
+        }else{
+          const sig=stableStringify(r.data);sigs.set(id,sig);
+          if(!local||stableStringify(local)!==sig){byId.set(id,r.data);changed++;}
+        }
+      }
+      let next=[...byId.values()];
+      if(key==='history')next.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+      stateData[key]=next;
+    }
+    return changed;
+  }
+  // 바뀐 행만 올립니다. destructive(초기화·복원)일 때만 로컬에서 사라진 행을 삭제 표시합니다.
+  async function pushRows(c,stateData,destructive){
+    if(!rowSync.loaded)return {upserted:0,deleted:0};
+    let upserted=0,deleted=0;
+    for(const [key,def] of Object.entries(ROW_TABLES)){
+      const sigs=rowSync.sigs[key],rows=Array.isArray(stateData[key])?stateData[key]:[];
+      const pending=[],present=new Set(),drop=new Set();
+      for(const row of rows){
+        if(!row||typeof row!=='object')continue;
+        const id=ensureRowId(key,row);present.add(id);
+        const sig=stableStringify(row);
+        // 서버에서 삭제 표시된 행은 오래된 로컬 사본으로 되살리지 않습니다(복원·초기화 제외).
+        if(!destructive&&sigs.get(id)===ROW_DELETED){drop.add(id);continue;}
+        if(sigs.get(id)!==sig)pending.push({id,sig,payload:Object.assign({workspace_id:cfg.workspaceId,id,data:JSON.parse(JSON.stringify(row)),deleted_at:null},def.columns(row))});
+      }
+      for(let i=0;i<pending.length;i+=ROW_CHUNK){
+        const chunk=pending.slice(i,i+ROW_CHUNK);
+        const {data,error}=await c.from(def.table).upsert(chunk.map(x=>x.payload),{onConflict:'workspace_id,id'}).select('id,updated_at');
+        if(error)throw error;trackCursor(data||[]);
+        chunk.forEach(x=>sigs.set(x.id,x.sig));upserted+=chunk.length;
+      }
+      if(drop.size)stateData[key]=rows.filter(r=>!drop.has(String(r?.id||'')));
+      let removeIds=[];
+      if(key==='transactions')removeIds=(stateData.deletedTransactionIds||[]).map(String).filter(id=>sigs.has(id)&&sigs.get(id)!==ROW_DELETED);
+      if(destructive)removeIds=[...new Set([...removeIds,...[...sigs].filter(([id,s])=>s!==ROW_DELETED&&!present.has(id)).map(([id])=>id)])];
+      for(let i=0;i<removeIds.length;i+=ROW_CHUNK){
+        const ids=removeIds.slice(i,i+ROW_CHUNK);
+        const {data,error}=await c.from(def.table).update({deleted_at:new Date().toISOString()}).eq('workspace_id',cfg.workspaceId).in('id',ids).select('id,updated_at');
+        if(error)throw error;trackCursor(data||[]);
+        ids.forEach(id=>sigs.set(id,ROW_DELETED));deleted+=ids.length;
+      }
+    }
+    return {upserted,deleted};
+  }
+  function withRowArrays(appState,rowsSource){
+    return Object.assign({},appState,{transactions:rowsSource.transactions||[],overuses:rowsSource.overuses||[],history:rowsSource.history||[],deletedTransactionIds:rowsSource.deletedTransactionIds||[]});
+  }
+  async function pollRowChanges(){
+    try{
+      if(!configured||syncing||document.visibilityState!=='visible'||!navigator.onLine||!rowSync.loaded)return;
+      const live=window.state;if(!tableSyncEnabled(live))return;
+      const c=await waitForClient(),s=await session();if(!c||!s)return;
+      const changed=await pullRowChanges(c,live);
+      if(changed)window.dispatchEvent(new CustomEvent('dk-cloud-rows-updated',{detail:{changed}}));
+    }catch(e){console.warn('Row sync poll failed',e);}
+  }
+  setInterval(pollRowChanges,60000);
   async function pullState(){
     const c=await waitForClient(); const s=await session(); if(!c||!s) return null;
     const {data,error}=await c.from('app_state').select('state_data,updated_at,last_reason').eq('workspace_id',cfg.workspaceId).maybeSingle();
     if(error) throw error;
     const {data:backups,error:backupError}=await c.from('app_state').select('workspace_id,state_data,updated_at,last_reason').like('workspace_id',`${cfg.workspaceId}:backup:%`).order('updated_at',{ascending:false}).limit(10);
     if(backupError)console.warn('Cloud backup lookup failed',backupError);
+    let result=data?Object.assign({},data,{backup_states:backups||[]}):null;
+    if(result&&tableSyncEnabled(result.state_data)){
+      // 행 단위 동기화 중에는 백업 슬롯의 옛 배열이 다시 합쳐지지 않도록 배열을 비우고, 거래·미정리·이력은 테이블에서 읽습니다.
+      result.backup_states=(result.backup_states||[]).map(row=>Object.assign({},row,{state_data:stripRowArrays(row.state_data)}));
+      result.state_data=await pullAllRows(c,stripRowArrays(result.state_data));
+      result.table_sync=true;
+    }
     status.lastSyncAt=new Date().toISOString(); status.lastError=''; emit();
-    return data?Object.assign({},data,{backup_states:backups||[]}):null;
+    return result;
   }
   function mergeRows(base,incoming,keyFn){
     const map=new Map();
@@ -275,7 +423,12 @@
       if(currentError)throw currentError;
       const reasonText=String(reason||'');
       const destructiveReason=reasonText==='restore'||reasonText.startsWith('reset');
-      const finalState=destructiveReason?state:safeMergeState(current?.state_data,state);
+      const rowMode=tableSyncEnabled(current?.state_data)||tableSyncEnabled(state);
+      if(rowMode&&!rowSync.loaded)await pullAllRows(c,{});
+      if(rowMode){await pushRows(c,state,destructiveReason);await pullRowChanges(c,state);}
+      const finalState=rowMode
+        ?(destructiveReason?stripRowArrays(state):stripRowArrays(safeMergeState(stripRowArrays(current?.state_data),stripRowArrays(state))))
+        :(destructiveReason?state:safeMergeState(current?.state_data,state));
       if(current?.state_data && !destructiveReason){
         const slot=Math.floor(Date.now()/60000)%10;
         const backupPayload={workspace_id:`${cfg.workspaceId}:backup:${slot}`,state_data:current.state_data,updated_by:s.user.id,last_reason:`before-${reason||'auto'}`,updated_at:new Date().toISOString()};
@@ -285,7 +438,7 @@
       const payload={workspace_id:cfg.workspaceId,state_data:finalState,updated_by:s.user.id,last_reason:reason||'auto',updated_at:new Date().toISOString()};
       const {error}=await c.from('app_state').upsert(payload,{onConflict:'workspace_id'}); if(error) throw error;
       status.lastSyncAt=new Date().toISOString(); status.lastError='';
-      window.dispatchEvent(new CustomEvent('dk-cloud-push-success',{detail:{updatedAt:status.lastSyncAt,reason:reason||'auto',stateData:finalState}}));
+      window.dispatchEvent(new CustomEvent('dk-cloud-push-success',{detail:{updatedAt:status.lastSyncAt,reason:reason||'auto',stateData:rowMode?withRowArrays(finalState,state):finalState}}));
       return true;
     }catch(e){ lastError=e.message||String(e); status.lastError=lastError; console.error('Cloud sync failed',e); return false; }
     finally{
@@ -301,8 +454,11 @@
     syncing=true;status.syncing=true;emit();
     try{
       const now=new Date().toISOString();
-      const rows=[{workspace_id:cfg.workspaceId,state_data:state,updated_by:s.user.id,last_reason:reason,updated_at:now}];
-      for(let slot=0;slot<10;slot++)rows.push({workspace_id:`${cfg.workspaceId}:backup:${slot}`,state_data:state,updated_by:s.user.id,last_reason:`${reason}-backup-clear`,updated_at:now});
+      const rowMode=tableSyncEnabled(state);
+      if(rowMode){if(!rowSync.loaded)await pullAllRows(c,{});await pushRows(c,state,true);}
+      const appState=rowMode?stripRowArrays(state):state;
+      const rows=[{workspace_id:cfg.workspaceId,state_data:appState,updated_by:s.user.id,last_reason:reason,updated_at:now}];
+      for(let slot=0;slot<10;slot++)rows.push({workspace_id:`${cfg.workspaceId}:backup:${slot}`,state_data:appState,updated_by:s.user.id,last_reason:`${reason}-backup-clear`,updated_at:now});
       const {error}=await c.from('app_state').upsert(rows,{onConflict:'workspace_id'});if(error)throw error;
       status.lastSyncAt=now;status.lastError='';
       window.dispatchEvent(new CustomEvent('dk-cloud-push-success',{detail:{updatedAt:now,reason,stateData:state}}));
@@ -329,5 +485,5 @@
   }
   window.addEventListener('online',()=>{status.online=true;emit(); if(window.state) queuePush(window.state,'online');});
   window.addEventListener('offline',()=>{status.online=false;emit();});
-  window.DKCloud={configured,status,getClient,waitForClient,session,requireAuth,landingPage,signIn,signOut,recoveryRedirectUrl,sendPasswordReset,preparePasswordRecovery,updateRecoveryPassword,pullState,pushState,replaceAllState,queuePush,bootstrap,safeMergeState};
+  window.DKCloud={tableSyncEnabled,pullAllRows,pushRows,stripRowArrays,configured,status,getClient,waitForClient,session,requireAuth,landingPage,signIn,signOut,recoveryRedirectUrl,sendPasswordReset,preparePasswordRecovery,updateRecoveryPassword,pullState,pushState,replaceAllState,queuePush,bootstrap,safeMergeState};
 })();
