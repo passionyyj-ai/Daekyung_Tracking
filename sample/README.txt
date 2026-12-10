@@ -3,7 +3,7 @@
 - ProductMaster_upload.xlsx: 품목 Master 일괄 등록 샘플
 - Inventory_upload.xlsx: 재고 수량 업로드 샘플
 - Transaction_upload.xlsx: 거래 업로드 샘플
-- HospitalMaster_upload.xlsx: 병원 Master 일괄 등록 샘플
+- 거래처Master_upload.xlsx: 거래처 Master 일괄 등록 샘플
 - HospitalPrice_upload.xlsx: 병원별 판매단가 일괄 등록 샘플
 - PriceBulk_upload.xlsx: 단가관리 메뉴용 병원별 판매단가/매입단가 일괄 등록 샘플
 
