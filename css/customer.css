@@ -207,3 +207,32 @@
 .ppt-workspace .ppt-entry-grid .tx-form-actions{display:flex;gap:6px}
 @media(max-width:1300px){.ppt-workspace .ppt-entry-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.ppt-workspace .ppt-entry-grid>:nth-child(4){grid-column:span 2}}
 @media(max-width:700px){.ppt-workspace .ppt-entry-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* ===== 공통 간격·높이 통일 (모든 화면) ===== */
+:root{--dk-control-h:38px;--dk-label-gap:6px}
+main.main input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]),
+main.main select,
+main.main .searchable-select-trigger{height:var(--dk-control-h)!important;min-height:0!important;border-radius:9px!important;font-size:13px;margin:0}
+main.main .btn{height:var(--dk-control-h)!important;min-height:0!important;font-size:13px}
+main.main table .btn,main.main .table-wrap .btn{height:30px!important;padding:0 10px;font-size:12px}
+main.main .searchable-select-panel input{height:34px!important}
+main.main dialog .btn{height:34px!important}
+/* 라벨: 입력칸 바로 위, 같은 글꼴·간격 */
+main.main label{display:block;margin:0 0 var(--dk-label-gap);font-size:13px;font-weight:700;line-height:18px;color:#475569}
+main.main label.dk-field,main.main label:has(>select),main.main label:has(>input:not([type=checkbox]):not([type=radio])),main.main label:has(>.searchable-select){display:flex;flex-direction:column;gap:var(--dk-label-gap);margin:0!important}
+main.main .dk-field>span{font-size:13px;font-weight:700;line-height:18px;color:#475569}
+main.main label:has(>input[type=checkbox]),main.main label:has(>input[type=radio]){display:inline-flex;align-items:center;gap:6px;margin:0}
+/* 조회·입력 줄: 아래쪽 기준 정렬, 같은 간격 */
+main.main .dk-controls,main.main .toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+main.main .row,main.main .row-3,main.main .row-4{align-items:end;gap:10px}
+main.main .row>div>label+*,main.main .row-3>div>label+*,main.main .row-4>div>label+*{width:100%}
+main.main .dk-controls>.dk-field,main.main .dk-controls>label:has(>select),main.main .dk-controls>label:has(>input:not([type=checkbox])),main.main .dk-controls>div:has(>label+select),main.main .dk-controls>div:has(>label+input){flex:1 1 140px;min-width:120px;max-width:260px}
+main.main input+label,main.main select+label,main.main textarea+label,main.main .searchable-select+label{margin-top:12px}
+main.main .dk-controls>.dk-field:has(input[type=search]),main.main .dk-controls>.dk-field:has(input[placeholder]){max-width:320px}
+main.main .dk-controls>.btn,main.main .dk-controls>div>.btn{flex:0 0 auto}
+main.main .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 14px;align-items:start}
+main.main .form-grid .hint{margin:6px 0 0}
+/* 월별 마감 요약 카드 */
+.monthly-close-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.monthly-close-metrics .metric{background:#fff;border:1px solid var(--line,#e2e8f0);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.monthly-close-metrics .metric span{font-size:12px;font-weight:700;color:#64748b}
+.monthly-close-metrics .metric strong{font-size:18px}
