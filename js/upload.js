@@ -1,4 +1,4 @@
-function txSalePrice(t){ return getHospitalPrice(t.productId, t.location); }
+function txSalePrice(t){ return getHospitalPriceOn(t.productId, t.location, t.date); }
 function txAmount(t){ return Number(t.qty||0) * txSalePrice(t); }
 function txImpactText(t){const q=qty(t.qty);if(t.type==='선납')return `사무실 -${q} / ${t.location} +${q}`;if(t.type==='회수')return `사무실 +${q} / ${t.location} -${q}`;if(t.type==='사용')return `${t.location} -${q}`;if(t.type==='입고')return `${t.location} +${q}`;if(t.type==='조정(+)')return `${t.location} +${q}`;if(t.type==='조정(-)'||t.type==='과사용')return `${t.location} -${q}`;return '';}
 

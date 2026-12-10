@@ -100,11 +100,9 @@ function dkUploadCommit(type, ready, mode) {
     } else if (type === '단가') {
       const existing = item.hospital ? state.hospitalPrices.find(row=>row.productId===product.id&&row.hospitalName===item.hospital) : product;
       const before = {purchase:product.purchasePrice,sale:item.hospital?existing?.salePrice:product.defaultSalePrice,effective:existing?.priceEffectiveDate};
-      if(item.hospital)setHospitalPrice(product.id,item.hospital,item.sale);
-      else product.defaultSalePrice=item.sale;
-      const target = item.hospital ? state.hospitalPrices.find(row=>row.productId===product.id&&row.hospitalName===item.hospital) : product;
-      Object.assign(target,{priceEffectiveDate:item.effective,priceUpdatedAt:now});
-      Object.assign(product,{purchasePrice:item.purchase,priceUpdatedAt:now});
+      if(item.hospital)setHospitalPrice(product.id,item.hospital,item.sale,item.effective);
+      else setDefaultSalePrice(product,item.sale,item.effective);
+      setPurchasePrice(product,item.purchase,item.effective);
       changes.push({upn:dkUpn(product),hospital:item.hospital,before,after:{purchase:item.purchase,sale:item.sale,effective:item.effective}});
     } else if (type === '유효기간') {
       changes.push({upn:dkUpn(product),lot:item.lotNo,...dkSetExpiry(product,item.lotNo,item.expiryDate,item.location)});
