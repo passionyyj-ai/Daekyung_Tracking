@@ -662,6 +662,13 @@ function installCloudControls(){
 }
 window.DK_MENU_DEFS=DK_MENU_DEFS;window.DK_ROLE_LABELS=DK_ROLE_LABELS;window.DK_DEFAULT_ROLE_ACCESS=DK_DEFAULT_ROLE_ACCESS;window.getRoleAccess=getRoleAccess;
 document.addEventListener('DOMContentLoaded', commonInit);
+window.addEventListener('dk-cloud-rows-updated',()=>{
+  try{
+    window.state=state;
+    localStorage.setItem(STORE_KEY,JSON.stringify(state));
+    window.dispatchEvent(new CustomEvent('dk-state-updated',{detail:{source:'cloud-rows'}}));
+  }catch(error){console.error('Row sync apply failed',error);}
+});
 window.addEventListener('dk-cloud-push-success',e=>{
   try{
     if(e.detail?.stateData)state=migrateState(e.detail.stateData);
