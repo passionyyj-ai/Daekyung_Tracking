@@ -67,7 +67,7 @@
     const u=rows.find(x=>String(x.id)===select.value);
     if(select.value&&(!u||u.role!=='admin'||!u.is_active))return alert('사용 중인 관리자 계정만 지정할 수 있습니다.');
     const profile=window.DKCloud?.status?.profile;
-    const next=u?{id:u.id,username:u.username,displayName:u.display_name||u.username,assignedAt:new Date().toISOString(),assignedBy:profile?.username||''}:null;
+    const next=u?{id:u.id,username:u.username,displayName:u.display_name||u.username,assignedAt:dkNow().toISOString(),assignedBy:profile?.username||''}:null;
     if(String(before?.id||'')===String(next?.id||''))return;
     state.settings=state.settings||{};
     state.settings.historyManager=next;

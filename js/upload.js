@@ -46,7 +46,7 @@ function confirmManualTxStock(tx, previous){
 }
 
 function addManualTx(){
-  const now=new Date().toISOString();
+  const now=dkNow().toISOString();
   const tx = {
     date: byId('mDate').value || today(),
     location: dkCustomer() || byId('mLoc').value,

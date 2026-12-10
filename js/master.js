@@ -52,7 +52,7 @@ function saveProductMaster(){
   const fields={upn,name,category:byId('pmCat').value.trim()||'미분류',category2:byId('pmCategory2').value.trim(),franchise:byId('pmFranchise').value.trim(),
     active:byId('pmStatus').value==='active',purchasePrice:parseNumber(byId('pmPurchase').value),defaultSalePrice:parseNumber(byId('pmDefaultSale').value)};
   const before=existing?Object.fromEntries(Object.keys(fields).map(key=>[key,p[key]])):null;
-  const now=new Date().toISOString();
+  const now=dkNow().toISOString();
   const {purchasePrice:newPurchase,defaultSalePrice:newSale,...masterFields}=fields;
   Object.assign(p,masterFields,{masterUpdatedAt:now});
   if(existing){setPurchasePrice(p,newPurchase,today());setDefaultSalePrice(p,newSale,today());}

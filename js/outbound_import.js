@@ -135,7 +135,7 @@ function renderOutboundPreview(){
 }
 function renderOutboundAll(){renderOutboundSummary();renderOutboundMappings();renderOutboundPreview();}
 function commitOutboundTransactions(){
-  const existing=existingOutboundKeys(),now=new Date().toISOString();let added=0,duplicate=0,unmatched=0,unsupported=0,invalid=0,closed=0;const newRows=[];
+  const existing=existingOutboundKeys(),now=dkNow().toISOString();let added=0,duplicate=0,unmatched=0,unsupported=0,invalid=0,closed=0;const newRows=[];
   outboundRows.forEach(row=>{
     const status=outboundRowStatus(row,existing);
     if(status.key!=='ready'){if(status.key==='duplicate')duplicate++;else if(status.key==='unmatched')unmatched++;else if(status.key==='unsupported')unsupported++;else if(status.key==='closed')closed++;else invalid++;return;}
