@@ -68,7 +68,7 @@ function dkPreparePending(values) {
 }
 
 function dkRegisterPending(data) {
-  const now = new Date().toISOString(), id = createEventId('overuse');
+  const now = dkNow().toISOString(), id = createEventId('overuse');
   const row = {...data,id,status:'미정리',createdAt:now,updatedAt:now};
   const tx = {...row,id:createEventId('tx'),overuseId:id,source:'overuse',type:'과사용'};
   state.overuses.unshift(row);
@@ -98,7 +98,7 @@ function dkPendingAction(index, action) {
   const row = dkPayloads[index];
   if (!row || row.status !== '미정리') return;
   const before = {...row}, tx = state.transactions.find(t => String(t.overuseId) === String(row.id) && t.type === '과사용');
-  const now = new Date().toISOString();
+  const now = dkNow().toISOString();
   if (action === 'confirm') {
     const type = byId('dkPendingType'+index).value;
     if (!type) return alert('과사용 또는 청구를 선택하세요.');
@@ -154,6 +154,17 @@ function renderPending() {
   });
 }
 
+// 이력 정렬용 시각(ms). createdAt이 없던 예전 기록은 '2026. 7. 28. 오후 1:51:03' 형식의 일시 문자열을 읽는다.
+function dkHistoryTs(row) {
+  const iso = Date.parse(row.createdAt || '');
+  if (Number.isFinite(iso)) return iso;
+  const m = String(row.time || '').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D*?(오전|오후|AM|PM)?\s*(\d{1,2})?:?(\d{2})?:?(\d{2})?/i);
+  if (!m) return 0;
+  let h = Number(m[5] || 0);
+  if (/오후|PM/i.test(m[4] || '') && h < 12) h += 12;
+  if (/오전|AM/i.test(m[4] || '') && h === 12) h = 0;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], h - 9, Number(m[6] || 0), Number(m[7] || 0));
+}
 function dkHistoryDate(row) {
   if (row.createdAt && Number.isFinite(Date.parse(row.createdAt))) return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date(row.createdAt));
   const date = String(row.time || '').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
@@ -232,7 +243,7 @@ function dkApplyHistoryChange(action) {
   if (!row || row.deletedAt || DK_HISTORY_PROTECTED_TYPES.includes(row.type)) return dkCloseHistoryEditor();
   const reason = byId('dkHistoryEditReason').value.trim();
   if (!reason) return alert('수정·삭제 사유를 입력하세요.');
-  const before = dkHistorySnapshot(row), actor = dkHistoryActor(), now = new Date().toISOString();
+  const before = dkHistorySnapshot(row), actor = dkHistoryActor(), now = dkNow().toISOString();
   if (action === 'delete') {
     if (!confirm('이 이력을 삭제할까요?\n\n삭제 전 내용과 사유는 "이력 삭제" 기록으로 보존됩니다.')) return;
     Object.assign(row, {deletedAt:now, deletedBy:actor, deleteReason:reason, updatedAt:now});
@@ -255,7 +266,7 @@ function dkApplyHistoryChange(action) {
 
 function renderHistory() {
   const types = byId('dkType'), selected = types.value, query = byId('dkQuery').value.trim().toLowerCase();
-  const visible = state.history.filter(row => !row.deletedAt);
+  const visible = state.history.filter(row => !row.deletedAt).slice().sort((a,b) => dkHistoryTs(b) - dkHistoryTs(a));
   types.innerHTML = dkOptions(visible.map(row => row.type));
   types.value = selected;
   const start = byId('dkFrom').value, end = byId('dkTo').value;

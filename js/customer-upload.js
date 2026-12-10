@@ -143,7 +143,7 @@ function dkUploadValidate(type, sources, mode) {
 }
 
 function dkUploadCommit(type, ready, mode) {
-  const now = new Date().toISOString(), changes = [], keys = [], touched = new Set();
+  const now = dkNow().toISOString(), changes = [], keys = [], touched = new Set();
   for (const {item,product,key} of ready) {
     if (type === '거래처 Master') {
       ensureV6State();

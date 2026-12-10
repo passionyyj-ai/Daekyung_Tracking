@@ -1,7 +1,7 @@
 
 let auditData = (state && state.audit) ? state.audit : { system: [], physical: [], result: [], source: '' };
 function saveAuditState(reason='audit'){ state.audit = auditData; saveState(reason); }
-function auditToday(){ return new Date().toISOString().slice(0,10); }
+function auditToday(){ return dkNow().toISOString().slice(0,10); }
 function setAuditDate(){ const el=byId('auditDate'); if(el && !el.value) el.value=auditToday(); }
 function blankOption(){ return '<option value="">선택 안 함</option>'; }
 function fillCols(prefix, headers){

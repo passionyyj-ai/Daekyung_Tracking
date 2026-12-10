@@ -67,7 +67,7 @@ function dkEditBase(index){
   p.stock ||= {};
   p.stock[location] ||= {};
   p.stock[location].base=Number(value);
-  p.stock[location].inventoryUpdatedAt=new Date().toISOString();
+  p.stock[location].inventoryUpdatedAt=dkNow().toISOString();
   addHistory('기준재고 수정',p.name+' / '+location,1,{before:base,after:Number(value)});
   renderInventory();
 }

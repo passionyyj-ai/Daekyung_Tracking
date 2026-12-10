@@ -66,7 +66,7 @@
       if(prompt('계속하려면 "이전"을 입력하세요.')!=='이전')return say('취소했습니다.');
       download(`daekyung_before_table_migration_${today()}.json`,JSON.stringify(main,null,2),'application/json;charset=utf-8');
       say('원본 보관 중...');
-      const now=new Date().toISOString();
+      const now=dkNow().toISOString();
       let r=await c.from('app_state').upsert({workspace_id:ARCHIVE_ID(),state_data:main,updated_by:s.user.id,last_reason:'table-migration-archive',updated_at:now},{onConflict:'workspace_id'});
       if(r.error)throw r.error;
       for(const [key,table] of TABLES){
@@ -82,13 +82,13 @@
       const live=await liveCounts(c);
       const mismatch=TABLES.filter(([key])=>live[key]<counts[key]).map(([key])=>`${key}: 원본 ${counts[key]} / 테이블 ${live[key]}`);
       if(mismatch.length)throw new Error('건수가 맞지 않아 전환하지 않았습니다. '+mismatch.join(', '));
-      const settings=Object.assign({},main.settings||{},{tableSync:true,tableSyncMigratedAt:new Date().toISOString(),tableSyncMigratedBy:s.user.id});
+      const settings=Object.assign({},main.settings||{},{tableSync:true,tableSyncMigratedAt:dkNow().toISOString(),tableSyncMigratedBy:s.user.id});
       const next=DKCloud.stripRowArrays(Object.assign({},main,{settings}));
-      const at=new Date().toISOString();
+      const at=dkNow().toISOString();
       const rows=[{workspace_id:cfg.workspaceId,state_data:next,updated_by:s.user.id,last_reason:'table-migration',updated_at:at}];
       for(let slot=0;slot<10;slot++)rows.push({workspace_id:`${cfg.workspaceId}:backup:${slot}`,state_data:next,updated_by:s.user.id,last_reason:'table-migration-backup-clear',updated_at:at});
       r=await c.from('app_state').upsert(rows,{onConflict:'workspace_id'});if(r.error)throw r.error;
-      const logAt=new Date();
+      const logAt=dkNow();
       await c.from('dk_history').upsert({workspace_id:cfg.workspaceId,id:`history-migration-${logAt.getTime()}`,event_type:'테이블 이전',content:`거래 ${live.transactions}건 · 미정리 ${live.overuses}건 · 이력 ${live.history}건`,created_at:logAt.toISOString(),deleted_at:null,
         data:{id:`history-migration-${logAt.getTime()}`,time:logAt.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),createdAt:logAt.toISOString(),type:'테이블 이전',content:`거래 ${live.transactions}건 · 미정리 ${live.overuses}건 · 이력 ${live.history}건`,count:1,details:{after:live}}},{onConflict:'workspace_id,id'});
       localStorage.removeItem(STORE_KEY);
@@ -107,9 +107,9 @@
       say('테이블 읽는 중...');
       const all=await DKCloud.pullAllRows(c,{});
       download(`daekyung_before_table_rollback_${today()}.json`,JSON.stringify(Object.assign({},main,all),null,2),'application/json;charset=utf-8');
-      const settings=Object.assign({},main.settings||{},{tableSync:false,tableSyncDisabledAt:new Date().toISOString()});
+      const settings=Object.assign({},main.settings||{},{tableSync:false,tableSyncDisabledAt:dkNow().toISOString()});
       const next=Object.assign({},main,{settings,transactions:all.transactions,overuses:all.overuses,history:all.history,deletedTransactionIds:all.deletedTransactionIds});
-      const {error}=await c.from('app_state').upsert({workspace_id:cfg.workspaceId,state_data:next,updated_by:s.user.id,last_reason:'table-rollback',updated_at:new Date().toISOString()},{onConflict:'workspace_id'});
+      const {error}=await c.from('app_state').upsert({workspace_id:cfg.workspaceId,state_data:next,updated_by:s.user.id,last_reason:'table-rollback',updated_at:dkNow().toISOString()},{onConflict:'workspace_id'});
       if(error)throw error;
       localStorage.removeItem(STORE_KEY);
       alert('단일 JSON 방식으로 되돌렸습니다. 다른 사용자는 Ctrl+F5로 새로고침해야 합니다.');

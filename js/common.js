@@ -34,7 +34,9 @@ const LEGACY_STORE_KEYS = ['daekyung_tracking_modular_v1', 'DK_STATE'];
 const LOCAL_SNAPSHOT_PREFIX = 'DK_STATE_SNAPSHOT_V12::';
 const STATE_SCHEMA_VERSION = 13;
 
-function today() { return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date()); }
+// 현재 시각: Cloud에 연결되어 있으면 서버 시각 기준(PC 시계가 틀려도 정확), 아니면 PC 시계.
+function dkNow(){ return window.DKCloud?.serverNow ? window.DKCloud.serverNow() : new Date(); }
+function today() { return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(dkNow()); }
 function money(n) { return Number(n||0).toLocaleString('ko-KR'); }
 function qty(n) { return Number(n||0).toLocaleString('ko-KR'); }
 function byId(id) { return document.getElementById(id); }
@@ -63,7 +65,7 @@ function initialState() {
     if(p) { p.purchasePrice=Number(pr.purchase||pr.purchasePrice||0); p.salePrices['기타']=Number(pr.sale||pr.salePrice||0); }
   });
   return {
-    meta:{schemaVersion:STATE_SCHEMA_VERSION, createdAt:new Date().toISOString(), updatedAt:new Date().toISOString()},
+    meta:{schemaVersion:STATE_SCHEMA_VERSION, createdAt:dkNow().toISOString(), updatedAt:dkNow().toISOString()},
     products, transactions:[], deletedTransactionIds:[], overuses:[], history:[], hospitals:[], monthlyClosings:[], audit:{system:[], physical:[], result:[], source:''}, settings:{}
   };
 }
@@ -119,7 +121,7 @@ function recoverMissingMasterData(current){
       if(!recovered.hospitals?.length && legacy.hospitals?.length){recovered.hospitals=clone(legacy.hospitals);changed=true;}
       if(!recovered.hospitalPrices?.length && legacy.hospitalPrices?.length){recovered.hospitalPrices=clone(legacy.hospitalPrices);changed=true;}
       if(changed){
-        const recoveredAt=new Date().toISOString();
+        const recoveredAt=dkNow().toISOString();
         recovered.meta=Object.assign({},recovered.meta||{},{updatedAt:recoveredAt,cloudDirtyAt:recoveredAt,lastSaveReason:'legacy-master-recovery'});
       }
     }catch(e){}
@@ -146,7 +148,7 @@ function recoverFromLocalSnapshots(current){
     }catch(e){}
   }
   if(importantStateScore(recovered)>importantStateScore(current)){
-    const recoveredAt=new Date().toISOString();
+    const recoveredAt=dkNow().toISOString();
     recovered.meta=Object.assign({},recovered.meta||{},{updatedAt:recoveredAt,cloudDirtyAt:recoveredAt,lastSaveReason:'local-snapshot-recovery'});
   }
   return recovered;
@@ -176,7 +178,7 @@ function saveState(reason='auto') {
         if(importantStateScore(previousState)>0){const slot=Math.floor(Date.now()/60000)%10;localStorage.setItem(`${LOCAL_SNAPSHOT_PREFIX}${slot}`,previous);}
       }catch(e){}
     }
-    const savedAt=new Date().toISOString();
+    const savedAt=dkNow().toISOString();
     state.meta = Object.assign({}, state.meta || {}, {schemaVersion:STATE_SCHEMA_VERSION, updatedAt:savedAt, lastSaveReason:reason, cloudDirtyAt:savedAt});
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     window.state = state;
@@ -190,7 +192,7 @@ function saveState(reason='auto') {
   }
 }
 function recordHistory(type, content, count, details) {
-  const now=new Date();
+  const now=dkNow();
   state.history.unshift({id:createEventId('history'),time:now.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),createdAt:now.toISOString(),
     type, content, count, details:details ? clone(details) : undefined});
 }
@@ -267,7 +269,7 @@ function setupAutoDraft(){
 }
 function showAutosaveStatus(){
   const el=byId('autosaveStatus');
-  if(el) el.textContent = '자동저장 ' + new Date().toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit'});
+  if(el) el.textContent = '자동저장 ' + dkNow().toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit'});
 }
 window.addEventListener('beforeunload',saveCurrentPageDraft);
 function productByName(name) { return state.products.find(p=>p.name===name); }
@@ -586,7 +588,7 @@ async function commonInit() {
         let finalState=protectedCloudState;
         if(localHasPendingChanges||importantStateScore(state)>0)finalState=mergeStateWithoutLoss(protectedCloudState,state);
         const recoveredData=importantStateScore(finalState)>importantStateScore(mainRemoteState);
-        const syncAt=new Date().toISOString();
+        const syncAt=dkNow().toISOString();
         finalState.meta=Object.assign({},finalState.meta||{},{lastCloudSyncAt:boot.remote.updated_at||syncAt,cloudDirtyAt:(recoveredData||localHasPendingChanges)?syncAt:''});
         state=finalState;
         window.state=state;
@@ -682,7 +684,7 @@ window.addEventListener('dk-cloud-rows-updated',()=>{
 window.addEventListener('dk-cloud-push-success',e=>{
   try{
     if(e.detail?.stateData)state=migrateState(e.detail.stateData);
-    state.meta=Object.assign({},state.meta||{},{cloudDirtyAt:'',lastCloudSyncAt:e.detail?.updatedAt||new Date().toISOString()});
+    state.meta=Object.assign({},state.meta||{},{cloudDirtyAt:'',lastCloudSyncAt:e.detail?.updatedAt||dkNow().toISOString()});
     window.state=state;
     localStorage.setItem(STORE_KEY,JSON.stringify(state));
     window.dispatchEvent(new CustomEvent('dk-state-updated',{detail:{source:'cloud-save-confirmed'}}));
@@ -779,7 +781,7 @@ function dkPriceHistoryAt(history,date){
 // target[field]: 현재 단가, target[historyKey]: 적용일별 이력
 // 저장 후 target[field]와 target.priceEffectiveDate는 오늘 기준 유효 단가로 맞춘다.
 function dkRecordPrice(target,historyKey,field,price,effective){
-  const value=Number(price||0),date=dkPriceDate(effective)||today(),now=new Date().toISOString();
+  const value=Number(price||0),date=dkPriceDate(effective)||today(),now=dkNow().toISOString();
   let list=Array.isArray(target[historyKey])?target[historyKey].map(r=>({...r})):[];
   if(!list.length&&Number(target[field]||0)>0)list.push({effective:dkPriceDate(target.priceEffectiveDate),price:Number(target[field]||0),updatedAt:target.priceUpdatedAt||''});
   const same=list.find(r=>String(r.effective||'')===date);

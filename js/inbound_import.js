@@ -152,7 +152,7 @@ function renderInboundPreview(){
 }
 function renderInboundAll(){renderInboundSummary();renderInboundMappings();renderInboundPreview();}
 function commitInboundTransactions(){
-  const existing=existingInboundKeys(),now=new Date().toISOString();
+  const existing=existingInboundKeys(),now=dkNow().toISOString();
   let added=0,incoming=0,recovery=0,duplicate=0,unmatched=0,invalid=0,closed=0;
   const newRows=[];
   inboundRows.forEach(row=>{

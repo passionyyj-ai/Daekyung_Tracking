@@ -140,7 +140,7 @@ function dkSetExpiry(product, lot, expiryDate, location) {
   product.lotExpiry ||= {};
   const key = dkLotKey('', lot);
   const before = dkExpiryCatalog().get(dkLotKey(product.id,lot)) || '';
-  product.lotExpiry[key] = {lot, expiryDate, location, updatedAt:new Date().toISOString()};
+  product.lotExpiry[key] = {lot, expiryDate, location, updatedAt:dkNow().toISOString()};
   return {before, after:expiryDate};
 }
 

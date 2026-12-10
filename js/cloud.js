@@ -23,7 +23,26 @@
   let profileCache=null;
   let profileRequest=null;
   let sessionUserId=null;
-  const status = { configured, authenticated:false, email:'', profile:null, online:navigator.onLine, syncing:false, lastSyncAt:'', lastError:'' };
+  const status = { configured, authenticated:false, email:'', profile:null, online:navigator.onLine, syncing:false, lastSyncAt:'', lastError:'', clockOffsetMs:0, clockSource:'local' };
+  // 서버 시각과 PC 시계의 차이. 이력·수정 시각을 PC 시계가 아니라 서버 시각 기준으로 기록하기 위해 쓴다.
+  let clockSyncedAt=0, clockSyncing=null;
+  function serverNow(){return new Date(Date.now()+Number(status.clockOffsetMs||0));}
+  async function syncServerClock(c){
+    if(clockSyncing)return clockSyncing;
+    if(status.clockSource==='server'&&Date.now()-clockSyncedAt<30*60*1000)return;
+    clockSyncing=(async()=>{
+      try{
+        const t0=Date.now();const {data,error}=await c.rpc('dk_server_now');const t1=Date.now();
+        const server=Date.parse(data);
+        if(error||!Number.isFinite(server))throw error||new Error('no server time');
+        status.clockOffsetMs=Math.round(server-(t0+t1)/2);status.clockSource='server';clockSyncedAt=Date.now();
+        try{localStorage.setItem('DK_CLOCK_OFFSET',String(status.clockOffsetMs));}catch(e){}
+      }catch(e){/* 서버 함수가 없으면 마지막으로 받은 값 또는 PC 시계를 쓴다 */}
+      finally{clockSyncing=null;}
+    })();
+    return clockSyncing;
+  }
+  try{const saved=Number(localStorage.getItem('DK_CLOCK_OFFSET'));if(Number.isFinite(saved)&&saved){status.clockOffsetMs=saved;status.clockSource='saved';}}catch(e){}
 
   function resetProfile(userId=null){
     sessionUserId=userId;profileCache=null;profileRequest=null;
@@ -72,6 +91,7 @@
     const userId=s?.user?.id||null;
     if(sessionUserId!==userId)resetProfile(userId);
     if(!s||!userId){emit();return null;}
+    syncServerClock(c);
     if(!profileCache){
       const request=profileRequest||(profileRequest=Promise.resolve(c.from('profiles').select('id,username,display_name,role,is_active').eq('id',userId).maybeSingle()));
       let result;
@@ -282,7 +302,7 @@
       if(destructive)removeIds=[...new Set([...removeIds,...[...sigs].filter(([id,s])=>s!==ROW_DELETED&&!present.has(id)).map(([id])=>id)])];
       for(let i=0;i<removeIds.length;i+=ROW_CHUNK){
         const ids=removeIds.slice(i,i+ROW_CHUNK);
-        const {data,error}=await c.from(def.table).update({deleted_at:new Date().toISOString()}).eq('workspace_id',cfg.workspaceId).in('id',ids).select('id,updated_at');
+        const {data,error}=await c.from(def.table).update({deleted_at:serverNow().toISOString()}).eq('workspace_id',cfg.workspaceId).in('id',ids).select('id,updated_at');
         if(error)throw error;trackCursor(data||[]);
         ids.forEach(id=>sigs.set(id,ROW_DELETED));deleted+=ids.length;
       }
@@ -315,7 +335,7 @@
       result.state_data=await pullAllRows(c,stripRowArrays(result.state_data));
       result.table_sync=true;
     }
-    status.lastSyncAt=new Date().toISOString(); status.lastError=''; emit();
+    status.lastSyncAt=serverNow().toISOString(); status.lastError=''; emit();
     return result;
   }
   function mergeRows(base,incoming,keyFn){
@@ -436,13 +456,13 @@
         :(destructiveReason?state:safeMergeState(current?.state_data,state));
       if(current?.state_data && !destructiveReason){
         const slot=Math.floor(Date.now()/60000)%10;
-        const backupPayload={workspace_id:`${cfg.workspaceId}:backup:${slot}`,state_data:current.state_data,updated_by:s.user.id,last_reason:`before-${reason||'auto'}`,updated_at:new Date().toISOString()};
+        const backupPayload={workspace_id:`${cfg.workspaceId}:backup:${slot}`,state_data:current.state_data,updated_by:s.user.id,last_reason:`before-${reason||'auto'}`,updated_at:serverNow().toISOString()};
         const {error:backupError}=await c.from('app_state').upsert(backupPayload,{onConflict:'workspace_id'});
         if(backupError)console.warn('Cloud backup save failed',backupError);
       }
-      const payload={workspace_id:cfg.workspaceId,state_data:finalState,updated_by:s.user.id,last_reason:reason||'auto',updated_at:new Date().toISOString()};
+      const payload={workspace_id:cfg.workspaceId,state_data:finalState,updated_by:s.user.id,last_reason:reason||'auto',updated_at:serverNow().toISOString()};
       const {error}=await c.from('app_state').upsert(payload,{onConflict:'workspace_id'}); if(error) throw error;
-      status.lastSyncAt=new Date().toISOString(); status.lastError='';
+      status.lastSyncAt=serverNow().toISOString(); status.lastError='';
       window.dispatchEvent(new CustomEvent('dk-cloud-push-success',{detail:{updatedAt:status.lastSyncAt,reason:reason||'auto',stateData:rowMode?withRowArrays(finalState,state):finalState}}));
       return true;
     }catch(e){ lastError=e.message||String(e); status.lastError=lastError; console.error('Cloud sync failed',e); return false; }
@@ -458,7 +478,7 @@
     if(syncing){status.lastError='기존 Cloud 동기화가 끝나지 않아 초기화를 중단했습니다.';emit();return false;}
     syncing=true;status.syncing=true;emit();
     try{
-      const now=new Date().toISOString();
+      const now=serverNow().toISOString();
       const {data:currentMain}=await c.from('app_state').select('state_data').eq('workspace_id',cfg.workspaceId).maybeSingle();
       const rowMode=currentMain?.state_data?tableSyncEnabled(Object.assign({},currentMain.state_data,{settings:Object.assign({},currentMain.state_data.settings||{},state?.settings||{},{tableSyncDisabledAt:currentMain.state_data.settings?.tableSyncDisabledAt||state?.settings?.tableSyncDisabledAt})})):tableSyncEnabled(state);
       if(rowMode){if(!rowSync.loaded)await pullAllRows(c,{});await pushRows(c,state,true);}
@@ -491,5 +511,5 @@
   }
   window.addEventListener('online',()=>{status.online=true;emit(); if(window.state) queuePush(window.state,'online');});
   window.addEventListener('offline',()=>{status.online=false;emit();});
-  window.DKCloud={tableSyncEnabled,pullAllRows,pushRows,stripRowArrays,configured,status,getClient,waitForClient,session,requireAuth,landingPage,signIn,signOut,recoveryRedirectUrl,sendPasswordReset,preparePasswordRecovery,updateRecoveryPassword,pullState,pushState,replaceAllState,queuePush,bootstrap,safeMergeState};
+  window.DKCloud={serverNow,syncServerClock,tableSyncEnabled,pullAllRows,pushRows,stripRowArrays,configured,status,getClient,waitForClient,session,requireAuth,landingPage,signIn,signOut,recoveryRedirectUrl,sendPasswordReset,preparePasswordRecovery,updateRecoveryPassword,pullState,pushState,replaceAllState,queuePush,bootstrap,safeMergeState};
 })();

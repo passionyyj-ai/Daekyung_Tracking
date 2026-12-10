@@ -47,7 +47,7 @@ function buildMonthlyClosing(month,locationFilter=dkCustomer()||byId('closeLocat
   }));
   (state.overuses||[]).filter(o=>o.date>=start&&o.date<=end&&o.status!=='정리완료').forEach(o=>issues.push({level:'danger',message:`${o.location} / ${productById(o.productId)?.name||o.productId}: 미정리 과사용이 남아 있습니다.`}));
   const sum=key=>lines.reduce((total,row)=>total+Number(row[key]||0),0);
-  return {id:`monthly-close-${month}`,month,status:'preview',createdAt:new Date().toISOString(),transactionCount:monthTx.filter(t=>!locationFilter||t.location===locationFilter).length,lines,issues,summary:{closingQty:sum('closingQty'),inventoryValue:sum('inventoryValue'),salesAmount:sum('salesAmount'),cost:sum('cost'),margin:sum('margin'),carryIn:sum('carryIn'),carryOut:sum('carryOut')}};
+  return {id:`monthly-close-${month}`,month,status:'preview',createdAt:dkNow().toISOString(),transactionCount:monthTx.filter(t=>!locationFilter||t.location===locationFilter).length,lines,issues,summary:{closingQty:sum('closingQty'),inventoryValue:sum('inventoryValue'),salesAmount:sum('salesAmount'),cost:sum('cost'),margin:sum('margin'),carryIn:sum('carryIn'),carryOut:sum('carryOut')}};
 }
 function currentClosingView(){
   const month=selectedCloseMonth(),saved=monthlyClosingFor(month),filter=dkCustomer()||byId('closeLocation')?.value||'';
@@ -74,7 +74,7 @@ function commitMonthlyClose(){
   const preview=buildMonthlyClosing(month,'');
   if(preview.issues.some(x=>x.level==='danger')&&!confirm(`중요 확인사항이 ${preview.issues.filter(x=>x.level==='danger').length}건 있습니다. 그래도 마감할까요?`))return;
   if(!confirm(`${month} 월 마감을 확정할까요?\n확정 후 해당 월 거래는 등록·수정·삭제할 수 없습니다.`))return;
-  preview.status='closed';preview.closedAt=new Date().toISOString();preview.closedBy=closeUser();preview.history=[...(previous?.history||[]),{action:'closed',at:preview.closedAt,by:preview.closedBy}];
+  preview.status='closed';preview.closedAt=dkNow().toISOString();preview.closedBy=closeUser();preview.history=[...(previous?.history||[]),{action:'closed',at:preview.closedAt,by:preview.closedBy}];
   state.monthlyClosings=(state.monthlyClosings||[]).filter(row=>row.month!==month);state.monthlyClosings.unshift(preview);addHistory('월마감',`${month} 월 마감`,preview.transactionCount);renderMonthlyClose();
 }
 function reopenMonthlyClose(){
@@ -82,7 +82,7 @@ function reopenMonthlyClose(){
   if(closeUserRole()!=='admin')return alert('월 마감 재오픈은 관리자만 할 수 있습니다.');
   const month=selectedCloseMonth(),row=monthlyClosingFor(month);if(!row)return alert('마감된 월이 아닙니다.');
   const reason=prompt(`${month} 마감을 재오픈하는 사유를 입력하세요.`,'');if(!reason?.trim())return alert('재오픈 사유가 필요합니다.');
-  row.status='reopened';row.reopenedAt=new Date().toISOString();row.reopenedBy=closeUser();row.reopenReason=reason.trim();row.history=[...(row.history||[]),{action:'reopened',at:row.reopenedAt,by:row.reopenedBy,reason:row.reopenReason}];
+  row.status='reopened';row.reopenedAt=dkNow().toISOString();row.reopenedBy=closeUser();row.reopenReason=reason.trim();row.history=[...(row.history||[]),{action:'reopened',at:row.reopenedAt,by:row.reopenedBy,reason:row.reopenReason}];
   addHistory('월마감재오픈',`${month}: ${row.reopenReason}`,1);renderMonthlyClose();
 }
 function monthlyCloseRows(){return [['월','위치','ID','품목명','전월재고','입고','선납','사용','회수','조정','마감재고','매출수량','판매단가','매출금액','매입단가','재고금액','마진'],...(monthlyCloseView?.lines||[]).map(r=>[monthlyCloseView.month,r.location,r.productId,r.productName,r.openingQty,r.incomingQty,r.prepaidQty,r.useQty,r.recoveryQty,r.adjustQty,r.closingQty,r.salesQty??'',r.salePrice,r.salesAmount,r.purchasePrice,r.inventoryValue,r.margin])];}

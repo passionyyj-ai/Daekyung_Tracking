@@ -59,7 +59,7 @@ function renderRisks(s,perf){
 function renderReport(){
   ensureV6State();const s=reportSummary(),prev=monthlyPeriodSummary(previousMonth(s.month)),v=s.values,perf=reportPerformance(s),marginRate=s.salesAmount?s.margin/s.salesAmount*100:0,officeRate=v.total?v.office/v.total*100:0;
   byId('reportPeriodTitle').textContent=`${s.month.replace('-','년 ')}월 실적`;
-  byId('reportGeneratedAt').textContent=`작성일시 ${new Date().toLocaleString('ko-KR')}`;
+  byId('reportGeneratedAt').textContent=`작성일시 ${dkNow().toLocaleString('ko-KR')}`;
   byId('reportStatusText').textContent=s.closed?'월 마감 확정 기준':'실시간 집계 기준 (미마감)';
   byId('reportCloseBadge').className=`pill ${s.closed?'ok':'warn'}`;byId('reportCloseBadge').textContent=s.closed?'마감 완료':'마감 전';
   byId('reportFooterPeriod').textContent=`보고기간 ${s.start} ~ ${s.end}`;
