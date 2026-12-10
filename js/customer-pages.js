@@ -164,7 +164,7 @@ function dkHistoryChange(value,other){
   if(value===undefined||value===null)return '—';
   if(typeof value!=='object')return String(value);
   if(Array.isArray(value))return value.map(item=>dkHistoryChange(item)).join(' / ')||'—';
-  const labels={date:'거래일',location:'위치',hospital:'거래처',productId:'제품',qty:'수량',content:'내용',count:'건수',manager:'이력 관리자',memo:'사유·비고',status:'상태',topTab:'상단 버튼',resolutionType:'확정 유형',confirmedAt:'확정 일시',resolvedAt:'정리 일시',type:'구분',lotNo:'LOT',expiryDate:'유효기간',upn:'UPN',name:'제품명',franchise:'Franchise',category:'카테고리',category2:'카테고리2',active:'사용 상태',purchase:'매입단가',sale:'판매단가',purchasePrice:'매입단가',defaultSalePrice:'기본판매단가',effective:'적용일',stock:'재고',base:'기준재고',total:'전체',success:'성공',failed:'오류',duplicates:'중복',before:'변경 전',after:'변경 후',changes:'상세 변경'};
+  const labels={date:'거래일',location:'위치',hospital:'거래처',productId:'제품',qty:'수량',content:'내용',count:'건수',manager:'이력 관리자',cutoff:'매출 마감일',memo:'사유·비고',status:'상태',topTab:'상단 버튼',resolutionType:'확정 유형',confirmedAt:'확정 일시',resolvedAt:'정리 일시',type:'구분',lotNo:'LOT',expiryDate:'유효기간',upn:'UPN',name:'제품명',franchise:'Franchise',category:'카테고리',category2:'카테고리2',active:'사용 상태',purchase:'매입단가',sale:'판매단가',purchasePrice:'매입단가',defaultSalePrice:'기본판매단가',effective:'적용일',stock:'재고',base:'기준재고',total:'전체',success:'성공',failed:'오류',duplicates:'중복',before:'변경 전',after:'변경 후',changes:'상세 변경'};
   const lines=[];
   for(const [key,label] of Object.entries(labels)){
     const v=value[key];

@@ -53,8 +53,10 @@ function saveProductMaster(){
     active:byId('pmStatus').value==='active',purchasePrice:parseNumber(byId('pmPurchase').value),defaultSalePrice:parseNumber(byId('pmDefaultSale').value)};
   const before=existing?Object.fromEntries(Object.keys(fields).map(key=>[key,p[key]])):null;
   const now=new Date().toISOString();
-  if(!existing||p.purchasePrice!==fields.purchasePrice||p.defaultSalePrice!==fields.defaultSalePrice)p.priceUpdatedAt=now;
-  Object.assign(p,fields,{masterUpdatedAt:now});
+  const {purchasePrice:newPurchase,defaultSalePrice:newSale,...masterFields}=fields;
+  Object.assign(p,masterFields,{masterUpdatedAt:now});
+  if(existing){setPurchasePrice(p,newPurchase,today());setDefaultSalePrice(p,newSale,today());}
+  else Object.assign(p,{purchasePrice:newPurchase,defaultSalePrice:newSale,priceUpdatedAt:now});
   if(!existing)state.products.push(p);
   addHistory(existing?'품목 수정':'품목 등록',upn+' / '+name,1,{before,after:fields});
   categoryOptions(byId('masterCat'),true);

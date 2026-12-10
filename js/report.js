@@ -9,12 +9,26 @@ function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;'
 function closingQtyForProduct(product,end){return dkLocations().reduce((sum,location)=>{const base=Number(stockCell(product,location).stock||0);const effect=(state.transactions||[]).filter(t=>t.productId===product.id&&String(t.date||'')<=end).reduce((a,t)=>a+transactionEffectForLocation(t,location),0);return sum+base+effect;},0);}
 function reportPerformance(summary){
   const hospitals={},products={};
-  summary.transactions.forEach(t=>{
-    const q=Number(t.qty||0),p=productById(t.productId)||{},isUse=['사용','과사용'].includes(t.type),sale=isUse?q*Number(getHospitalPrice(t.productId,t.location)||0):0,cost=isUse?q*purchasePrice(p):0;
-    const h=hospitals[t.location]||(hospitals[t.location]={name:t.location||'미지정',qty:0,sales:0,cost:0,margin:0,count:0});h.count++;if(isUse){h.qty+=q;h.sales+=sale;h.cost+=cost;h.margin+=sale-cost;}
-    const x=products[t.productId]||(products[t.productId]={id:t.productId||'',name:p.name||'미등록 품목',qty:0,sales:0,cost:0,margin:0});if(isUse){x.qty+=q;x.sales+=sale;x.cost+=cost;x.margin+=sale-cost;}
-  });
-  const productRows=Object.values(products).filter(x=>x.qty||x.sales).map(x=>{const p=productById(x.id)||{};x.current=closingQtyForProduct(p,summary.end);x.inventoryValue=x.current*purchasePrice(p);return x;});
+  const hospitalRow=name=>hospitals[name]||(hospitals[name]={name:name||'미지정',qty:0,sales:0,cost:0,margin:0,count:0});
+  const productRow=(id,name)=>products[id]||(products[id]={id:id||'',name:name||'미등록 품목',qty:0,sales:0,cost:0,margin:0});
+  summary.transactions.forEach(t=>{hospitalRow(t.location).count++;});
+  if(summary.closed&&Array.isArray(summary.closedLines)){
+    // 마감된 월은 마감 당시 저장된 금액을 그대로 사용한다.
+    summary.closedLines.filter(l=>dkIncludesLocation(l.location)).forEach(l=>{
+      const q=Number(l.salesQty??l.useQty??0),sale=Number(l.salesAmount||0),cost=Number(l.cost||0);
+      if(!q&&!sale)return;
+      const h=hospitalRow(l.location),x=productRow(l.productId,l.productName||productById(l.productId)?.name);
+      for(const row of [h,x]){row.qty+=q;row.sales+=sale;row.cost+=cost;row.margin+=sale-cost;}
+    });
+  }else{
+    // 매출은 거래처 마감일 기준 매출월, 단가는 거래일 기준으로 집계한다.
+    (summary.salesTransactions||[]).forEach(t=>{
+      const q=Number(t.qty||0),sale=dkTxSaleAmount(t),cost=dkTxCost(t);
+      const h=hospitalRow(t.location),x=productRow(t.productId,productById(t.productId)?.name);
+      for(const row of [h,x]){row.qty+=q;row.sales+=sale;row.cost+=cost;row.margin+=sale-cost;}
+    });
+  }
+  const productRows=Object.values(products).filter(x=>x.qty||x.sales).map(x=>{const p=productById(x.id)||{};x.current=closingQtyForProduct(p,summary.end);x.inventoryValue=x.current*purchasePriceOn(p,summary.end);return x;});
   return {hospitals:Object.values(hospitals).filter(x=>x.name!=='사무실').sort((a,b)=>b.sales-a.sales||b.qty-a.qty),products:productRows.sort((a,b)=>b.sales-a.sales||b.qty-a.qty)};
 }
 function renderComparison(current,previous){

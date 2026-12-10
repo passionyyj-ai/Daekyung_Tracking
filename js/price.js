@@ -4,6 +4,12 @@ function dkPriceMeta(p,hospital){
   return hospital?state.hospitalPrices.find(r=>r.productId===p.id&&r.hospitalName===hospital)||{}:p;
 }
 
+function dkPriceScheduleText(r){
+  const sale=dkFuturePrices(r.hospitalName?r.meta.history:r.p.salePriceHistory).map(x=>`판매 ${x.effective} ${money(x.price)}`);
+  const pur=dkFuturePrices(r.p.purchasePriceHistory).map(x=>`매입 ${x.effective} ${money(x.price)}`);
+  const items=[...sale,...pur];
+  return items.length?`<div class="hint price-schedule">예정: ${dkText(items.join(' / '))}</div>`:'';
+}
 function selectedHospitals(){
   ensureV6State();
   const h = dkCustomer() || byId('priceHospital')?.value || '';
@@ -62,7 +68,7 @@ function renderPricePage(){
       <td><input type="number" min="0" value="${pur}" data-key="${dkText(rowKey)}" data-product="${dkText(p.id)}" class="price-purchase-input" oninput="recalcPriceRow(this)"></td>
       <td class="price-margin" data-key="${dkText(rowKey)}">${money(margin)}</td><td class="price-rate" data-key="${dkText(rowKey)}">${rate.toFixed(1)}%</td>
       <td><input type="date" class="price-date-input" data-key="${dkText(rowKey)}" value="${dkISO(meta.priceEffectiveDate)}"></td>
-      <td>${dkText(String(meta.priceUpdatedAt||'').slice(0,10))}</td>
+      <td>${dkText(String(meta.priceUpdatedAt||'').slice(0,10))}${dkPriceScheduleText(r)}</td>
       <td><button type="button" class="btn small-btn" data-price-edit="${dkText(rowKey)}">저장</button></td>
     </tr>`;
   }).join('')||'<tr><td colspan="13" class="empty">단가 데이터가 없습니다.</td></tr>';
@@ -90,16 +96,15 @@ function dkSavePrices(keys){
   if(rows.some(r=>![r.sale,r.purchase].every(n=>Number.isSafeInteger(n)&&n>=0)||!dkISO(r.effective)))return alert('단가와 적용일을 확인하세요.');
   const changes=rows.map(({product,hospital,sale,purchase,effective})=>{
     const before={sale:dkPriceSale(product,hospital),purchase:product.purchasePrice,effective:dkPriceMeta(product,hospital).priceEffectiveDate};
-    if(hospital)setHospitalPrice(product.id,hospital,sale);
-    else product.defaultSalePrice=sale;
-    product.purchasePrice=purchase;
-    product.priceUpdatedAt=new Date().toISOString();
-    Object.assign(dkPriceMeta(product,hospital),{priceEffectiveDate:effective,priceUpdatedAt:new Date().toISOString()});
+    if(hospital)setHospitalPrice(product.id,hospital,sale,effective);
+    else setDefaultSalePrice(product,sale,effective);
+    setPurchasePrice(product,purchase,effective);
     return {upn:dkUpn(product),hospital,before,after:{sale,purchase,effective}};
   });
   const details=changes.length===1?changes[0]:{after:changes};
   addHistory('단가 수정',changes.length===1?changes[0].upn+' / '+(changes[0].hospital||'기본'):'표시 목록 단가 수정',changes.length,details);
-  byId('priceResult').textContent=qty(changes.length)+'건 저장';
+  const future=rows.filter(r=>dkISO(r.effective)>today()).length;
+  byId('priceResult').textContent=qty(changes.length)+'건 저장'+(future?` · 적용일이 미래인 ${qty(future)}건은 해당 일자 거래부터 반영됩니다.`:'');
   renderPrice();
 }
 function saveAllVisiblePrices(){

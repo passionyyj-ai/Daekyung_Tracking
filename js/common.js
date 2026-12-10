@@ -240,7 +240,7 @@ async function resetAll(){
 async function resetTransactions(){return confirmAndCommitReset('거래내역 초기화','reset-transactions',()=>{state.transactions=[];state.deletedTransactionIds=[];state.overuses=[];state.monthlyClosings=[];state.history=(state.history||[]).filter(row=>!['거래','거래등록','거래수정','거래삭제','과사용','월마감','월마감재오픈'].includes(row.type));});}
 async function resetInventory(){return confirmAndCommitReset('재고 등록자료 초기화','reset-inventory',()=>{(state.products||[]).forEach(p=>Object.values(p.stock||{}).forEach(cell=>{Object.keys(cell||{}).forEach(key=>cell[key]=0);}));});}
 async function resetHospitals(){return confirmAndCommitReset('거래처 Master 초기화','reset-hospitals',()=>{state.hospitals=[];state.hospitalPrices=[];});}
-async function resetPrices(){return confirmAndCommitReset('단가관리 초기화','reset-prices',()=>{(state.products||[]).forEach(p=>{p.purchasePrice=0;p.defaultSalePrice=0;p.salePrice=0;p.salePrices={};});state.hospitalPrices=[];});}
+async function resetPrices(){return confirmAndCommitReset('단가관리 초기화','reset-prices',()=>{(state.products||[]).forEach(p=>{p.purchasePrice=0;p.defaultSalePrice=0;p.salePrice=0;p.salePrices={};delete p.purchasePriceHistory;delete p.salePriceHistory;});state.hospitalPrices=[];});}
 function exportBackup() { download(`daekyung_backup_v11_${today()}.json`, JSON.stringify(state,null,2), 'application/json;charset=utf-8'); }
 function restoreBackup(evt) { const f=evt.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ try{state=migrateState(JSON.parse(r.result)); recordHistory('JSON 복원',f.name,1); saveState('restore'); location.reload();}catch(e){alert('JSON 파일을 확인하세요.')} }; r.readAsText(f); }
 function pageDraftKey(){ return 'DK_FORM_DRAFT_V10::' + location.pathname.split('/').pop(); }
@@ -467,16 +467,20 @@ function monthlyPeriodSummary(month){
       const opening=Number(stockCell(p,l).stock||0)+productTx.filter(t=>t.date<start).reduce((a,t)=>a+transactionEffectForLocation(t,l),0);
       const closing=opening+productTx.filter(t=>t.date>=start&&t.date<=end).reduce((a,t)=>a+transactionEffectForLocation(t,l),0);
       loc[l].stock+=opening;loc[l].current+=closing;totalStock+=opening;totalCurrent+=closing;
-      byLocationValue[l]+=closing*purchasePrice(p);if(closing!==0)hasClosing=true;
+      byLocationValue[l]+=closing*purchasePriceOn(p,end);if(closing!==0)hasClosing=true;
     });
-    if(hasClosing&&purchasePrice(p)<=0)unpricedItems++;
+    if(hasClosing&&purchasePriceOn(p,end)<=0)unpricedItems++;
   });
   const periodTransactions=(state.transactions||[]).filter(t=>dkIncludesLocation(t.location)&&t.date>=start&&t.date<=end);
   transactionCount=periodTransactions.length;
+  const salesTransactions=dkSalesTransactions(selected,t=>dkIncludesLocation(t.location));
+  salesTransactions.forEach(t=>{salesAmount+=dkTxSaleAmount(t);cost+=dkTxCost(t);});
+  const carryIn=salesTransactions.filter(t=>t.date<start).reduce((a,t)=>a+dkTxSaleAmount(t),0);
+  const carryOut=periodTransactions.filter(t=>dkIsSaleTx(t)&&dkSalesMonth(t)>selected).reduce((a,t)=>a+dkTxSaleAmount(t),0);
   periodTransactions.forEach(t=>{
     const q=Number(t.qty||0),target=loc[t.location];
     if(t.type==='입고'&&target)target.in+=q;
-    if(['사용','과사용'].includes(t.type)&&target){target.use+=q;totalUse+=q;const p=productById(t.productId);salesAmount+=q*Number(getHospitalPrice(t.productId,t.location)||0);cost+=q*purchasePrice(p||{});}
+    if(['사용','과사용'].includes(t.type)&&target){target.use+=q;totalUse+=q;}
     if(t.type==='선납'&&target)target.prepaid+=q;
     if(t.type==='회수'&&target)target.recovery+=q;
   });
@@ -485,16 +489,16 @@ function monthlyPeriodSummary(month){
   if(closed && dkCustomer()){
     const lines=(closed.lines||[]).filter(row=>dkIncludesLocation(row.location));
     const sum=key=>lines.reduce((n,row)=>n+Number(row[key]||0),0);
-    closed={...closed,lines,transactionCount:periodTransactions.length,summary:{closingQty:sum('closingQty'),salesAmount:sum('salesAmount'),cost:sum('cost'),margin:sum('margin')},issues:[]};
+    closed={...closed,lines,transactionCount:periodTransactions.length,summary:{closingQty:sum('closingQty'),salesAmount:sum('salesAmount'),cost:sum('cost'),margin:sum('margin'),carryIn:closed.summary?.carryIn===undefined?undefined:sum('carryIn'),carryOut:closed.summary?.carryOut===undefined?undefined:sum('carryOut')},issues:[]};
   }
   if(closed){
     const closedLoc=Object.fromEntries(locations.map(l=>[l,{stock:0,current:0,in:0,use:0,prepaid:0,recovery:0}])),closedValues=Object.fromEntries(locations.map(l=>[l,0]));
     (closed.lines||[]).forEach(row=>{if(!closedLoc[row.location])closedLoc[row.location]={stock:0,current:0,in:0,use:0,prepaid:0,recovery:0};const x=closedLoc[row.location];x.stock+=Number(row.openingQty||0);x.current+=Number(row.closingQty||0);x.in+=Number(row.incomingQty||0);x.use+=Number(row.useQty||0);x.prepaid+=Number(row.prepaidQty||0);x.recovery+=Number(row.recoveryQty||0);closedValues[row.location]=(closedValues[row.location]||0)+Number(row.inventoryValue||0);});
     const closedTotalValue=Object.values(closedValues).reduce((a,v)=>a+v,0),closedOffice=closedValues['사무실']||0;
-    return {month:selected,start,end,locations,loc:closedLoc,totalStock:Object.values(closedLoc).reduce((a,x)=>a+x.stock,0),totalCurrent:Number(closed.summary?.closingQty||0),totalUse:Object.values(closedLoc).reduce((a,x)=>a+x.use,0),totalOver,transactionCount:Number(closed.transactionCount||0),salesAmount:Number(closed.summary?.salesAmount||0),cost:Number(closed.summary?.cost||0),margin:Number(closed.summary?.margin||0),values:{byLocation:closedValues,total:closedTotalValue,office:closedOffice,hospital:closedTotalValue-closedOffice,unpricedItems:(closed.issues||[]).filter(x=>String(x.message||'').includes('매입단가')).length},transactions:periodTransactions,closed:true};
+    return {month:selected,start,end,locations,loc:closedLoc,totalStock:Object.values(closedLoc).reduce((a,x)=>a+x.stock,0),totalCurrent:Number(closed.summary?.closingQty||0),totalUse:Object.values(closedLoc).reduce((a,x)=>a+x.use,0),totalOver,transactionCount:Number(closed.transactionCount||0),salesAmount:Number(closed.summary?.salesAmount||0),cost:Number(closed.summary?.cost||0),margin:Number(closed.summary?.margin||0),values:{byLocation:closedValues,total:closedTotalValue,office:closedOffice,hospital:closedTotalValue-closedOffice,unpricedItems:(closed.issues||[]).filter(x=>String(x.message||'').includes('매입단가')).length},transactions:periodTransactions,salesTransactions,closedLines:closed.lines||[],carryIn:closed.summary?.carryIn,carryOut:closed.summary?.carryOut,closed:true};
   }
   const totalValue=Object.values(byLocationValue).reduce((a,v)=>a+v,0),officeValue=byLocationValue['사무실']||0,hospitalValue=totalValue-officeValue;
-  return {month:selected,start,end,locations,loc,totalStock,totalCurrent,totalUse,totalOver,transactionCount,salesAmount,cost,margin:salesAmount-cost,values:{byLocation:byLocationValue,total:totalValue,office:officeValue,hospital:hospitalValue,unpricedItems},transactions:periodTransactions};
+  return {month:selected,start,end,locations,loc,totalStock,totalCurrent,totalUse,totalOver,transactionCount,salesAmount,cost,margin:salesAmount-cost,values:{byLocation:byLocationValue,total:totalValue,office:officeValue,hospital:hospitalValue,unpricedItems},transactions:periodTransactions,salesTransactions,carryIn,carryOut};
 }
 function salePrice(p, hospital) { return Number((p.salePrices||{})[hospital] || (p.salePrices||{})['기타'] || 0); }
 function purchasePrice(p) { return Number(p.purchasePrice||0); }
@@ -720,14 +724,14 @@ function getHospitalPrice(productId, hospitalName){
   const p = productById(productId);
   return Number(p?.defaultSalePrice ?? p?.salePrice ?? p?.salePrices?.['기타'] ?? 0);
 }
-function setHospitalPrice(productId, hospitalName, salePrice){
+function setHospitalPrice(productId, hospitalName, salePrice, effective){
   ensureV6State();
   let row = state.hospitalPrices.find(x=>x.productId===productId && x.hospitalName===hospitalName);
   if(!row){
     row = {productId, hospitalName, salePrice:0};
     state.hospitalPrices.push(row);
   }
-  row.salePrice = Number(salePrice || 0);
+  dkRecordPrice(row,'history','salePrice',salePrice,effective);
 }
 function salePrice(p, hospital){
   if(!p) return 0;
@@ -737,3 +741,81 @@ function defaultSalePrice(p){
   return Number(p?.defaultSalePrice ?? p?.salePrice ?? p?.salePrices?.['기타'] ?? 0);
 }
 document.addEventListener('DOMContentLoaded',()=>{ ensureV6State(); setupAutoDraft(); rememberLastPage(); });
+
+/* ===== 단가 적용일 이력 · 거래처별 매출 마감일 ===== */
+// 단가는 적용일별 이력으로 보관하고, 거래일에 유효한 단가로 금액을 계산한다.
+// 이력이 없는 기존 자료는 현재 단가를 모든 기간에 적용한다(기존 동작과 동일).
+function dkPriceDate(value){
+  const s=String(value??'').trim().replace(/[.\/]/g,'-');
+  const m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  return m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:'';
+}
+function dkPriceHistoryAt(history,date){
+  const rows=(Array.isArray(history)?history:[]).filter(r=>r&&Number.isFinite(Number(r.price)));
+  if(!rows.length)return null;
+  const sorted=rows.slice().sort((a,b)=>String(a.effective||'').localeCompare(String(b.effective||'')));
+  const d=dkPriceDate(date)||today();
+  let hit=null;
+  for(const r of sorted){if(String(r.effective||'')<=d)hit=r;}
+  return hit||sorted[0];
+}
+// target[field]: 현재 단가, target[historyKey]: 적용일별 이력
+// 저장 후 target[field]와 target.priceEffectiveDate는 오늘 기준 유효 단가로 맞춘다.
+function dkRecordPrice(target,historyKey,field,price,effective){
+  const value=Number(price||0),date=dkPriceDate(effective)||today(),now=new Date().toISOString();
+  let list=Array.isArray(target[historyKey])?target[historyKey].map(r=>({...r})):[];
+  if(!list.length&&Number(target[field]||0)>0)list.push({effective:dkPriceDate(target.priceEffectiveDate),price:Number(target[field]||0),updatedAt:target.priceUpdatedAt||''});
+  const same=list.find(r=>String(r.effective||'')===date);
+  const before=dkPriceHistoryAt(list,date);
+  if(same){if(Number(same.price)===value)return false;same.price=value;same.updatedAt=now;}
+  else{if(before&&Number(before.price)===value)return false;list.push({effective:date,price:value,updatedAt:now});}
+  list.sort((a,b)=>String(a.effective||'').localeCompare(String(b.effective||'')));
+  target[historyKey]=list;
+  const current=dkPriceHistoryAt(list,today());
+  target[field]=Number(current?.price||0);
+  target.priceEffectiveDate=current?.effective||'';
+  target.priceUpdatedAt=now;
+  return true;
+}
+function dkFuturePrices(history){
+  const t=today();
+  return (Array.isArray(history)?history:[]).filter(r=>String(r?.effective||'')>t).sort((a,b)=>String(a.effective).localeCompare(String(b.effective)));
+}
+function purchasePriceOn(p,date){
+  const h=dkPriceHistoryAt(p?.purchasePriceHistory,date);
+  return h?Number(h.price||0):Number(p?.purchasePrice||0);
+}
+function defaultSalePriceOn(p,date){
+  const h=dkPriceHistoryAt(p?.salePriceHistory,date);
+  return h?Number(h.price||0):defaultSalePrice(p);
+}
+function getHospitalPriceOn(productId,hospitalName,date){
+  ensureV6State();
+  const row=state.hospitalPrices.find(x=>x.productId===productId&&x.hospitalName===hospitalName);
+  if(row){const h=dkPriceHistoryAt(row.history,date);return h?Number(h.price||0):Number(row.salePrice||0);}
+  return defaultSalePriceOn(productById(productId),date);
+}
+function setPurchasePrice(p,price,effective){return dkRecordPrice(p,'purchasePriceHistory','purchasePrice',price,effective);}
+function setDefaultSalePrice(p,price,effective){return dkRecordPrice(p,'salePriceHistory','defaultSalePrice',price,effective);}
+
+// 거래처별 매출 마감일: 0(또는 미설정)=말일, 1~30=해당 일자 마감.
+// 마감일 다음 날부터의 사용 건은 재고는 거래일에 반영하고, 매출은 익월로 집계한다.
+function dkHospitalCutoffDay(location){
+  const h=(state.hospitals||[]).find(x=>x.name===location);
+  const d=Number(h?.salesCutoffDay||0);
+  return Number.isInteger(d)&&d>=1&&d<=30?d:0;
+}
+function dkCutoffLabel(day){return Number(day)>=1&&Number(day)<=30?`매월 ${Number(day)}일`:'말일';}
+function dkNextMonth(month){const [y,m]=month.split('-').map(Number),d=new Date(y,m,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;}
+function dkSalesMonth(t){
+  const date=String(t?.date||''),month=date.slice(0,7),day=Number(date.slice(8,10));
+  if(!/^\d{4}-\d{2}$/.test(month))return month;
+  const cut=dkHospitalCutoffDay(t.location);
+  return cut&&day>cut?dkNextMonth(month):month;
+}
+function dkIsSaleTx(t){return ['사용','과사용'].includes(t?.type);}
+function dkTxSaleAmount(t){return Number(t.qty||0)*Number(getHospitalPriceOn(t.productId,t.location,t.date)||0);}
+function dkTxCost(t){return Number(t.qty||0)*purchasePriceOn(productById(t.productId)||{},t.date);}
+function dkSalesTransactions(month,filter=()=>true){
+  return (state.transactions||[]).filter(t=>dkIsSaleTx(t)&&filter(t)&&dkSalesMonth(t)===month);
+}

@@ -84,7 +84,7 @@ function dkDashboardProductRows(month){
       if(!balances.has(t.productId))continue;
       balances.get(t.productId)[0]+=[...new Set([t.location,'사무실'])].filter(dkIncludesLocation).reduce((n,loc)=>n+transactionEffectForLocation(t,loc),0);
     }
-    for(const [id,row] of balances)row[1]=row[0]*Number(productById(id)?.purchasePrice||0);
+    for(const [id,row] of balances)row[1]=row[0]*purchasePriceOn(productById(id)||{},end);
   }
   return [...balances].map(([id,[count,value]])=>{
     const p=productById(id);
@@ -102,7 +102,7 @@ function renderCustomerDashboard(s,previous){
   const card=([label,value])=>'<div class="card dk-metric"><span>'+label+'</span><strong>'+value+'</strong></div>';
   byId('moneyMetrics').innerHTML=[
     ['전월 매출금액',money(previous.salesAmount)+'원'],['당월 매출금액',money(s.salesAmount)+'원'],
-    ['전월 이월 매출','기준 미설정'],['익월 이월 매출','기준 미설정'],
+    ['전월 이월 매출',s.carryIn===undefined?'마감 당시 미집계':money(s.carryIn)+'원'],['익월 이월 매출',s.carryOut===undefined?'마감 당시 미집계':money(s.carryOut)+'원'],
     ['현재고 금액',money(s.values.total)+'원'],['재고 증감',money(s.values.total-previous.values.total)+'원']
   ].map(card).join('');
   const shortage=dkDashboardShortages();

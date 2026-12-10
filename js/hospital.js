@@ -5,9 +5,9 @@ function renderHospital(){
   byId('hospitalTable').innerHTML=state.hospitals.map((h,i)=>!String(h?.name??'').trim()||!dkIncludesLocation(h.name)?'':`<tr>
     <td>${dkText(h.code)}</td><td>${dkText(h.name)}</td><td>${dkText(h.manager)}</td>
     <td>${dkText(h.phone)}</td><td>${dkText(h.address)}</td><td>${dkText(h.memo)}</td>
-    <td>${h.tradeEnded===true?"거래 종료":"거래 중"}</td><td>${h.hideTopTab===true?"숨김":"표시"}</td>
+    <td>${h.tradeEnded===true?"거래 종료":"거래 중"}</td><td>${h.hideTopTab===true?"숨김":"표시"}</td><td>${dkCutoffLabel(h.salesCutoffDay)}</td>
     <td><button class="btn small-btn" onclick="editHospital(${i})">수정</button></td>
-  </tr>`).join('')||'<tr><td colspan="9" class="empty">거래처 정보가 없습니다.</td></tr>';
+  </tr>`).join('')||'<tr><td colspan="10" class="empty">거래처 정보가 없습니다.</td></tr>';
 }
 
 let hospitalBeingEdited=null;
@@ -18,7 +18,7 @@ function editHospital(index){
   hospitalBeingEdited={code:hospital.code,name:hospital.name};
   const values={Code:hospital.code,Name:hospital.name,Manager:hospital.manager,Phone:hospital.phone,
     Address:hospital.address,Memo:hospital.memo,Status:hospital.tradeEnded===true?'ended':'active',
-    Tab:hospital.hideTopTab===true?'hidden':'visible'};
+    Tab:hospital.hideTopTab===true?'hidden':'visible',Cutoff:String(dkHospitalCutoffDay(hospital.name))};
   for(const [field,value] of Object.entries(values))byId('he'+field).value=value??'';
   byId('hospitalEditor').showModal();
 }
@@ -57,7 +57,7 @@ function saveHospital(editing=false){
   }
   const oldName=h?.name||name;
   if(!h){h={code,name};state.hospitals.push(h);}
-  const before={location:oldName,status:h.tradeEnded===true?'거래 종료':'거래 중',topTab:h.hideTopTab===true?'숨김':'표시'};
+  const before={location:oldName,status:h.tradeEnded===true?'거래 종료':'거래 중',topTab:h.hideTopTab===true?'숨김':'표시',cutoff:dkCutoffLabel(h.salesCutoffDay)};
   migrateHospitalReferences(oldName,name);
   h.code=code;
   h.name=name;
@@ -68,7 +68,8 @@ function saveHospital(editing=false){
   sortHospitalMaster();
   h.tradeEnded=field('Status').value==='ended';
   h.hideTopTab=field('Tab').value==='hidden';
-  const after={location:name,status:h.tradeEnded?'거래 종료':'거래 중',topTab:h.hideTopTab?'숨김':'표시'};
+  h.salesCutoffDay=Number(field('Cutoff').value||0);
+  const after={location:name,status:h.tradeEnded?'거래 종료':'거래 중',topTab:h.hideTopTab?'숨김':'표시',cutoff:dkCutoffLabel(h.salesCutoffDay)};
   addHistory('병원저장',name,1,{before,after});
   if((h.hideTopTab||oldName!==name)&&sessionStorage.getItem('dkSelectedHospital')===oldName){
     sessionStorage.setItem('dkSelectedHospital',h.hideTopTab?'':name);
@@ -133,6 +134,7 @@ function uploadHospitalExcel(event){
         phone:hospitalUploadValue(row,['연락처','전화번호','phone','Phone']),
         address:hospitalUploadValue(row,['주소','address','Address']),
         memo:hospitalUploadValue(row,['비고','메모','memo','Memo']),
+        cutoff:hospitalUploadValue(row,['매출마감일','매출 마감일','마감일']),
         row:index+2,
       });
     });
@@ -158,6 +160,8 @@ function uploadHospitalExcel(event){
       const oldName=String(hospital.name||'').trim();
       migrateHospitalReferences(oldName,item.name);
       Object.assign(hospital,{code:item.code,name:item.name,manager:item.manager,phone:item.phone,address:item.address,memo:item.memo});
+      const cutoffText=String(item.cutoff||'').trim();
+      if(cutoffText){let day=cutoffText==='말일'?0:Number(cutoffText.replace(/[^0-9]/g,''));if(day===31)day=0;if(Number.isInteger(day)&&day>=0&&day<=30)hospital.salesCutoffDay=day;}
     });
     sortHospitalMaster();
     state.history.unshift({time:new Date().toLocaleString('ko-KR'),type:'병원엑셀업로드',content:`신규 ${addCount}건, 수정 ${updateCount}건`,count:valid.length});

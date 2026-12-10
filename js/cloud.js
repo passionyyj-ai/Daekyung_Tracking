@@ -244,7 +244,7 @@
       }
       const merged={...other,...preferred,stock,lotExpiry};
       const priceSource=previous && String(previous.priceUpdatedAt||'')>String(row.priceUpdatedAt||'')?previous:row;
-      for(const field of ['purchasePrice','defaultSalePrice','priceEffectiveDate','priceUpdatedAt']){
+      for(const field of ['purchasePrice','defaultSalePrice','priceEffectiveDate','priceUpdatedAt','purchasePriceHistory','salePriceHistory']){
         if(Object.hasOwn(priceSource,field))merged[field]=priceSource[field];
       }
       if(row.id)merged.id=key;

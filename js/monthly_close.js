@@ -9,7 +9,7 @@ function closeMonthRange(month){
 }
 function closeUser(){return window.DKCloud?.status?.profile?.username||window.DKCloud?.status?.profile?.display_name||'관리자';}
 function closeUserRole(){return window.DKCloud?.status?.profile?.role||'admin';}
-function priceForClosing(product,location){return location==='사무실'?0:Number(getHospitalPrice(product.id,location)||0);}
+function priceForClosing(product,location,date){return location==='사무실'?0:Number(getHospitalPriceOn(product.id,location,date)||0);}
 function buildMonthlyClosing(month,locationFilter=dkCustomer()||byId('closeLocation')?.value||''){
   const {start,end}=closeMonthRange(month),locations=getLocations(),lines=[],issues=[];
   const monthTx=(state.transactions||[]).filter(t=>t.date>=start&&t.date<=end);
@@ -30,18 +30,24 @@ function buildMonthlyClosing(month,locationFilter=dkCustomer()||byId('closeLocat
     });
     const movement=txs.reduce((sum,t)=>sum+transactionEffectForLocation(t,location),0);
     const closingQty=openingQty+movement;
-    if(!openingQty&&!closingQty&&!incomingQty&&!useQty&&!prepaidQty&&!recoveryQty&&!adjustQty)return;
-    const purchase=Number(product.purchasePrice||0),sale=priceForClosing(product,location);
-    const salesAmount=useQty*sale,cost=useQty*purchase,inventoryValue=closingQty*purchase;
-    const line={location,productId:product.id,productName:product.name,openingQty,incomingQty,prepaidQty,useQty,recoveryQty,adjustQty,closingQty,salePrice:sale,salesAmount,purchasePrice:purchase,inventoryValue,cost,margin:salesAmount-cost};
+    // 매출은 거래처 마감일 기준 매출월로 집계하고, 단가는 거래일에 유효한 단가를 적용한다.
+    const salesTx=location==='사무실'?[]:dkSalesTransactions(month,t=>t.productId===product.id&&t.location===location);
+    const salesQty=salesTx.reduce((sum,t)=>sum+Number(t.qty||0),0);
+    const salesAmount=salesTx.reduce((sum,t)=>sum+dkTxSaleAmount(t),0),cost=salesTx.reduce((sum,t)=>sum+dkTxCost(t),0);
+    const carryIn=salesTx.filter(t=>t.date<start).reduce((sum,t)=>sum+dkTxSaleAmount(t),0);
+    const carryOut=location==='사무실'?0:txs.filter(t=>t.location===location&&dkIsSaleTx(t)&&dkSalesMonth(t)>month).reduce((sum,t)=>sum+dkTxSaleAmount(t),0);
+    if(!openingQty&&!closingQty&&!incomingQty&&!useQty&&!prepaidQty&&!recoveryQty&&!adjustQty&&!salesQty&&!carryOut)return;
+    const purchase=purchasePriceOn(product,end),sale=salesQty?Math.round(salesAmount/salesQty):priceForClosing(product,location,end);
+    const inventoryValue=closingQty*purchase;
+    const line={location,productId:product.id,productName:product.name,openingQty,incomingQty,prepaidQty,useQty,recoveryQty,adjustQty,closingQty,salesQty,salePrice:sale,salesAmount,carryIn,carryOut,purchasePrice:purchase,inventoryValue,cost,margin:salesAmount-cost};
     lines.push(line);
     if(closingQty<0)issues.push({level:'danger',message:`${location} / ${product.name}: 마감재고가 ${qty(closingQty)}개로 음수입니다.`});
     if((closingQty!==0||useQty!==0)&&purchase<=0)issues.push({level:'warn',message:`${location} / ${product.name}: 매입단가가 등록되지 않았습니다.`});
-    if(location!=='사무실'&&useQty>0&&sale<=0)issues.push({level:'warn',message:`${location} / ${product.name}: 판매단가가 등록되지 않았습니다.`});
+    if(location!=='사무실'&&salesQty>0&&salesAmount<=0)issues.push({level:'warn',message:`${location} / ${product.name}: 판매단가가 등록되지 않았습니다.`});
   }));
   (state.overuses||[]).filter(o=>o.date>=start&&o.date<=end&&o.status!=='정리완료').forEach(o=>issues.push({level:'danger',message:`${o.location} / ${productById(o.productId)?.name||o.productId}: 미정리 과사용이 남아 있습니다.`}));
   const sum=key=>lines.reduce((total,row)=>total+Number(row[key]||0),0);
-  return {id:`monthly-close-${month}`,month,status:'preview',createdAt:new Date().toISOString(),transactionCount:monthTx.filter(t=>!locationFilter||t.location===locationFilter).length,lines,issues,summary:{closingQty:sum('closingQty'),inventoryValue:sum('inventoryValue'),salesAmount:sum('salesAmount'),cost:sum('cost'),margin:sum('margin')}};
+  return {id:`monthly-close-${month}`,month,status:'preview',createdAt:new Date().toISOString(),transactionCount:monthTx.filter(t=>!locationFilter||t.location===locationFilter).length,lines,issues,summary:{closingQty:sum('closingQty'),inventoryValue:sum('inventoryValue'),salesAmount:sum('salesAmount'),cost:sum('cost'),margin:sum('margin'),carryIn:sum('carryIn'),carryOut:sum('carryOut')}};
 }
 function currentClosingView(){
   const month=selectedCloseMonth(),saved=monthlyClosingFor(month),filter=dkCustomer()||byId('closeLocation')?.value||'';
@@ -53,9 +59,9 @@ function renderMonthlyClose(){
   if(!byId('closeTable'))return;
   monthlyCloseView=currentClosingView();const v=monthlyCloseView,s=v.summary||{};
   byId('closeStatus').textContent=closeStatusText(v);byId('closeStatus').className=`pill ${v.status==='closed'?'ok':'warn'}`;
-  const cards={closeTxCount:v.transactionCount||0,closeQty:qty(s.closingQty),closeInventoryValue:`${money(s.inventoryValue)}원`,closeSales:`${money(s.salesAmount)}원`,closeMargin:`${money(s.margin)}원`,closeIssueCount:(v.issues||[]).length};
+  const cards={closeTxCount:v.transactionCount||0,closeQty:qty(s.closingQty),closeInventoryValue:`${money(s.inventoryValue)}원`,closeSales:`${money(s.salesAmount)}원`,closeCarry:s.carryIn===undefined?'—':`${money(s.carryIn)}원 / ${money(s.carryOut)}원`,closeMargin:`${money(s.margin)}원`,closeIssueCount:(v.issues||[]).length};
   Object.entries(cards).forEach(([id,value])=>{if(byId(id))byId(id).textContent=value;});
-  byId('closeTable').innerHTML=(v.lines||[]).map(row=>`<tr><td>${row.location}</td><td>${row.productId}</td><td>${row.productName}</td><td class="num">${qty(row.openingQty)}</td><td class="num">${qty(row.incomingQty)}</td><td class="num">${qty(row.prepaidQty)}</td><td class="num">${qty(row.useQty)}</td><td class="num">${qty(row.recoveryQty)}</td><td class="num">${qty(row.adjustQty)}</td><td class="num strong">${qty(row.closingQty)}</td><td class="num">${money(row.salePrice)}</td><td class="num">${money(row.salesAmount)}</td><td class="num">${money(row.purchasePrice)}</td><td class="num">${money(row.inventoryValue)}</td><td class="num">${money(row.margin)}</td></tr>`).join('')||'<tr><td colspan="15" class="empty">해당 월의 재고 또는 거래 자료가 없습니다.</td></tr>';
+  byId('closeTable').innerHTML=(v.lines||[]).map(row=>`<tr><td>${row.location}</td><td>${row.productId}</td><td>${row.productName}</td><td class="num">${qty(row.openingQty)}</td><td class="num">${qty(row.incomingQty)}</td><td class="num">${qty(row.prepaidQty)}</td><td class="num">${qty(row.useQty)}</td><td class="num">${qty(row.recoveryQty)}</td><td class="num">${qty(row.adjustQty)}</td><td class="num strong">${qty(row.closingQty)}</td><td class="num">${row.salesQty===undefined?'—':qty(row.salesQty)}</td><td class="num">${money(row.salePrice)}</td><td class="num">${money(row.salesAmount)}</td><td class="num">${money(row.purchasePrice)}</td><td class="num">${money(row.inventoryValue)}</td><td class="num">${money(row.margin)}</td></tr>`).join('')||'<tr><td colspan="16" class="empty">해당 월의 재고 또는 거래 자료가 없습니다.</td></tr>';
   byId('closeIssues').innerHTML=(v.issues||[]).map(row=>`<li class="${row.level}">${row.message}</li>`).join('')||'<li class="ok">확인할 오류가 없습니다.</li>';
   byId('closeHistory').innerHTML=(state.monthlyClosings||[]).slice().sort((a,b)=>b.month.localeCompare(a.month)).map(row=>`<tr><td>${row.month}</td><td>${row.status==='closed'?'마감 완료':'재오픈'}</td><td>${row.closedBy||''}</td><td>${String(row.closedAt||row.reopenedAt||'').replace('T',' ').slice(0,16)}</td><td>${row.reopenReason||''}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">마감 이력이 없습니다.</td></tr>';
   byId('closeCommitBtn').disabled=v.status==='closed';byId('closeReopenBtn').disabled=v.status!=='closed';
@@ -79,7 +85,7 @@ function reopenMonthlyClose(){
   row.status='reopened';row.reopenedAt=new Date().toISOString();row.reopenedBy=closeUser();row.reopenReason=reason.trim();row.history=[...(row.history||[]),{action:'reopened',at:row.reopenedAt,by:row.reopenedBy,reason:row.reopenReason}];
   addHistory('월마감재오픈',`${month}: ${row.reopenReason}`,1);renderMonthlyClose();
 }
-function monthlyCloseRows(){return [['월','위치','ID','품목명','전월재고','입고','선납','사용','회수','조정','마감재고','판매단가','사용매출','매입단가','재고금액','마진'],...(monthlyCloseView?.lines||[]).map(r=>[monthlyCloseView.month,r.location,r.productId,r.productName,r.openingQty,r.incomingQty,r.prepaidQty,r.useQty,r.recoveryQty,r.adjustQty,r.closingQty,r.salePrice,r.salesAmount,r.purchasePrice,r.inventoryValue,r.margin])];}
+function monthlyCloseRows(){return [['월','위치','ID','품목명','전월재고','입고','선납','사용','회수','조정','마감재고','매출수량','판매단가','매출금액','매입단가','재고금액','마진'],...(monthlyCloseView?.lines||[]).map(r=>[monthlyCloseView.month,r.location,r.productId,r.productName,r.openingQty,r.incomingQty,r.prepaidQty,r.useQty,r.recoveryQty,r.adjustQty,r.closingQty,r.salesQty??'',r.salePrice,r.salesAmount,r.purchasePrice,r.inventoryValue,r.margin])];}
 function exportMonthlyClose(){
   const rows=monthlyCloseRows();if(window.XLSX){const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);XLSX.utils.book_append_sheet(wb,ws,'월별마감');XLSX.writeFile(wb,`대경_월별마감_${selectedCloseMonth()}.xlsx`);}else download(`대경_월별마감_${selectedCloseMonth()}.csv`,toCSV(rows),'text/csv;charset=utf-8');
 }
