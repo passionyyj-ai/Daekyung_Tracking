@@ -122,8 +122,8 @@ function uploadHospitalExcel(event){
     const errors=[];
     const usedCodes=new Set(state.hospitals.map(h=>String(h.code||'').trim()).filter(Boolean));
     rows.forEach((row,index)=>{
-      let code=hospitalUploadValue(row,['병원코드','병원 코드','code','Code','CODE']);
-      const name=hospitalUploadValue(row,['병원명','병원 명','name','Name','NAME']);
+      let code=hospitalUploadValue(row,['거래처코드','거래처 코드','병원코드','병원 코드','code','Code','CODE']);
+      const name=hospitalUploadValue(row,['거래처명','거래처 명','병원명','병원 명','name','Name','NAME']);
       if(!name){errors.push(`${index+2}행: 거래처명 누락`);return;}
       if(!code)code=nextHospitalCode(usedCodes);
       usedCodes.add(code);
