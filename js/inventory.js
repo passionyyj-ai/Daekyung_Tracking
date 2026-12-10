@@ -54,7 +54,7 @@ function renderInventory(){
   byId('inventoryTable').innerHTML=visible.map((r,i)=>{
     const index=offset+i, label={정상:'ok',주의:'warn',긴급:'danger',소진:'danger',음수:'danger'}[r.status];
     return '<tr>'+r.values.slice(0,-1).map((v,j)=>'<td>'+dkText(j>=6 ? qty(v)+' EA' : v)+'</td>').join('')+
-      '<td><span class="pill '+label+'">'+r.status+'</span></td><td><button class="btn" onclick="dkEditBase('+index+')">수정</button> <button class="btn" onclick="dkStockHistory('+index+')">이력</button></td></tr>';
+      '<td><span class="pill '+label+'">'+r.status+'</span></td><td><button class="btn" onclick="dkEditBase('+index+')">수정</button> <button class="btn" onclick="dkStockLots('+index+')">LOT</button> <button class="btn" onclick="dkStockHistory('+index+')">이력</button></td></tr>';
   }).join('')||'<tr><td colspan="15" class="empty">조회 결과가 없습니다.</td></tr>';
   byId('inventoryResultCount').textContent=qty(dkInventoryRows.length)+'건';
 }
@@ -77,9 +77,21 @@ function dkStockHistory(index){
   const rows=state.transactions.filter(t=>t.productId===p.id && transactionEffectForLocation(t,location)).slice()
     .sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   byId('invHistoryTitle').textContent=p.name+' / '+location+' · 재고 변동 내역';
-  byId('invHistoryRows').innerHTML=rows.map(t=>'<tr>'+[t.date,t.type,dkLot(t),qty(transactionEffectForLocation(t,location))+' EA',t.memo]
+  byId('invHistoryRows').innerHTML=rows.map(t=>'<tr>'+[t.date,t.type,dkLotLabel(dkLot(t)),qty(transactionEffectForLocation(t,location))+' EA',t.memo]
     .map(v=>'<td>'+dkText(v)+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="5" class="empty">기록이 없습니다.</td></tr>';
   byId('invHistory').showModal();
+}
+
+function dkStockLots(index){
+  const {p,location,current}=dkInventoryRows[index];
+  const rows=dkLotRows().filter(r=>r.productId===p.id&&r.location===location&&r.count!==0)
+    .sort((a,b)=>(!a.lot)-(!b.lot)||String(a.expiry||'9999').localeCompare(String(b.expiry||'9999'))||a.lot.localeCompare(b.lot));
+  const total=rows.reduce((n,r)=>n+r.count,0);
+  byId('invLotsTitle').textContent=p.name+' / '+location+' · LOT별 재고';
+  byId('invLotsRows').innerHTML=(rows.map(r=>'<tr>'+[dkLotLabel(r.lot),r.expiry||'—',r.lot?r.status:'—',qty(r.count)+' EA']
+    .map(v=>'<td>'+dkText(v)+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="4" class="empty">재고가 없습니다.</td></tr>')+
+    '<tr class="total-row"><td colspan="3"><strong>합계</strong>'+(total!==current?' <span class="pill warn">현재고 '+qty(current)+' EA와 다름</span>':'')+'</td><td><strong>'+qty(total)+' EA</strong></td></tr>';
+  byId('invLots').showModal();
 }
 
 function exportInventoryCSV(){

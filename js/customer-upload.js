@@ -1,7 +1,7 @@
 const dkUploadLayouts = {
   '품목 Master':['UPN','제품명','Franchise','카테고리','카테고리2','상태'],
   '거래처 Master':['거래처코드','거래처명','담당자','연락처','주소','비고','매출마감일'],
-  '재고수량':['UPN','위치','재고수량','기준재고'],
+  '재고수량':['UPN','위치','LOT','유효기간','재고수량','기준재고'],
   '입출고':['거래일자','위치','구분','UPN','LOT','유효기간','수량','비고'],
   '단가':['UPN','거래처','매입단가','판매단가','적용일'],
   '유효기간':['UPN','위치','LOT','유효기간'],
@@ -90,7 +90,8 @@ function dkUploadValidate(type, sources, mode) {
       item.stock = dkUploadNumber(row['재고수량']);
       item.base = get('기준재고') ? dkUploadNumber(row['기준재고']) : undefined;
       if (!Number.isSafeInteger(item.stock) || mode === 'replace' && item.stock < 0 || item.base !== undefined && (!Number.isSafeInteger(item.base) || item.base < 0)) issue = '재고수량 또는 기준재고를 확인하세요.';
-      key = JSON.stringify([upn.toUpperCase(),item.location]);
+      else if (get('유효기간') && (!item.expiryDate || !item.lotNo)) issue = '유효기간을 넣을 때는 LOT도 입력하고 날짜 형식을 확인하세요.';
+      key = JSON.stringify([upn.toUpperCase(),item.location,item.lotNo]);
     }
     if (!issue && type === '단가') {
       item.hospital = get('거래처');
@@ -124,7 +125,7 @@ function dkUploadValidate(type, sources, mode) {
 }
 
 function dkUploadCommit(type, ready, mode) {
-  const now = new Date().toISOString(), changes = [], keys = [];
+  const now = new Date().toISOString(), changes = [], keys = [], touched = new Set();
   for (const {item,product,key} of ready) {
     if (type === '거래처 Master') {
       ensureV6State();
@@ -149,8 +150,18 @@ function dkUploadCommit(type, ready, mode) {
     } else if (type === '재고수량') {
       product.stock ||= {};
       const cell = product.stock[item.location] ||= {};
-      const before = {...cell};
-      cell.stock = mode === 'replace' ? item.stock : Number(cell.stock || 0)+item.stock;
+      const before = {...cell, lots:{...(cell.lots || {})}};
+      // 덮어쓰기: 같은 파일 안의 같은 품목·위치 행(LOT별)을 합쳐 기초재고로 삼는다.
+      const cellKey = product.id+'\u001f'+item.location;
+      if (mode === 'replace' && !touched.has(cellKey)) { cell.stock = 0; cell.lots = {}; touched.add(cellKey); }
+      cell.stock = Number(cell.stock || 0)+item.stock;
+      if (item.lotNo) {
+        cell.lots ||= {};
+        cell.lots[item.lotNo] = Number(cell.lots[item.lotNo] || 0)+item.stock;
+        if (!cell.lots[item.lotNo]) delete cell.lots[item.lotNo];
+        if (item.expiryDate) dkSetExpiry(product,item.lotNo,item.expiryDate,item.location);
+      }
+      if (cell.lots && !Object.keys(cell.lots).length) delete cell.lots;
       if (item.base !== undefined) cell.base = item.base;
       cell.inventoryUpdatedAt = now;
       changes.push({upn:dkUpn(product),location:item.location,before,after:{...cell}});
@@ -198,9 +209,12 @@ function initCustomerUpload() {
     '<p id="dkUploadResult" aria-live="polite"></p>'+dkTable(['엑셀 행','UPN·코드','위치·거래처','검증 결과'],'uploads')+'</div>'+
     '<div class="card"><h3>공급사 양식</h3><a class="btn" href="transaction.html?tab=inbound">입고·회수 양식</a> <a class="btn" href="transaction.html?tab=outbound">출고 양식</a></div>';
   const hint = document.createElement('p'); hint.className='hint';
-  hint.textContent='단가 양식에서 거래처를 비우면 기본 판매단가를 반영합니다. 매입단가를 비우면 매입단가는 바꾸지 않고, 적용일을 비우면 오늘 날짜로 반영합니다. 식별코드와 LOT의 앞자리 0을 유지하려면 엑셀에서 텍스트 형식으로 입력하세요.';
+  const hints = {
+    '재고수량':'LOT·유효기간은 선택 입력입니다. LOT를 비운 수량은 LOT 미지정으로 표시합니다. 같은 품목·위치를 LOT별로 여러 행 입력할 수 있습니다.',
+    '단가':'거래처를 비우면 기본 판매단가를 반영합니다. 매입단가를 비우면 매입단가는 바꾸지 않고, 적용일을 비우면 오늘 날짜로 반영합니다. 식별코드와 LOT의 앞자리 0을 유지하려면 엑셀에서 텍스트 형식으로 입력하세요.'
+  };
   byId('dkFile').closest('.card').append(hint);
-  const selectTypeHint = () => { hint.hidden = byId('dkUploadType').value !== '단가'; };
+  const selectTypeHint = () => { const text = hints[byId('dkUploadType').value]; hint.hidden = !text; hint.textContent = text || ''; };
   const reset = () => {
     selectTypeHint();
     dkUploadSource = null;
