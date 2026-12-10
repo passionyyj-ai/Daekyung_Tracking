@@ -1,11 +1,43 @@
 const dkUploadLayouts = {
   '품목 Master':['UPN','제품명','Franchise','카테고리','카테고리2','상태'],
+  '거래처 Master':['거래처코드','거래처명','담당자','연락처','주소','비고','매출마감일'],
   '재고수량':['UPN','위치','재고수량','기준재고'],
   '입출고':['거래일자','위치','구분','UPN','LOT','유효기간','수량','비고'],
   '단가':['UPN','거래처','매입단가','판매단가','적용일'],
   '유효기간':['UPN','위치','LOT','유효기간'],
   '미정리 재고':['거래일자','위치','UPN','LOT','유효기간','수량','사유']
 };
+// 화면에 보이는 이름 (값은 기존 이력·링크와 맞추기 위해 그대로 둔다)
+const dkUploadLabels = {'재고수량':'기초재고','단가':'단가 (매입·기본판매·거래처별)'};
+// 예전 개별 업로드 양식의 열 이름도 받아들인다.
+const dkUploadAliases = {
+  '거래일자':['날짜','일자','거래일'],
+  '위치':['병원','병원명','거래처','거래처명'],
+  '거래처':['병원명','병원','거래처명'],
+  '판매단가':['병원판매단가','기본판매단가'],
+  '거래처코드':['병원코드','병원 코드','거래처 코드','code','Code','CODE'],
+  '거래처명':['병원명','병원 명','거래처 명','name','Name','NAME'],
+  '담당자':['담당자명'],
+  '연락처':['전화번호'],
+  '비고':['메모'],
+  '매출마감일':['매출 마감일','마감일']
+};
+function dkUploadRow(row) {
+  const out = {...row};
+  for (const [key,aliases] of Object.entries(dkUploadAliases)) {
+    if (String(out[key] ?? '').trim()) continue;
+    const found = aliases.find(a => String(row[a] ?? '').trim());
+    if (found) out[key] = row[found];
+  }
+  return out;
+}
+function dkUploadCutoff(text) {
+  text = String(text ?? '').trim();
+  if (!text) return undefined;
+  let day = text === '말일' ? 0 : Number(text.replace(/[^0-9]/g,''));
+  if (day === 31) day = 0;
+  return Number.isInteger(day) && day >= 0 && day <= 30 && /[0-9]|말일/.test(text) ? day : NaN;
+}
 let dkUploadSource = null;
 
 function dkUploadNumber(value) {
@@ -25,13 +57,26 @@ function dkUploadValidate(type, sources, mode) {
     ...state.history.flatMap(h => h.details?.uploadKeys || [])
   ]);
   const byUpn = new Map(state.products.map(p => [dkUpn(p).toUpperCase(),p]));
+  const byProductId = new Map(state.products.map(p => [String(p.id).toUpperCase(),p]));
   const locations = new Set(getLocations());
-  return sources.map((row,i) => {
+  return sources.map((raw,i) => {
+    const row = dkUploadRow(raw);
     const get = key => String(row[key] ?? '').trim();
-    const upn = get('UPN'), product = byUpn.get(upn.toUpperCase());
+    const legacyId = get('ID') || get('품목ID');
+    const product = byUpn.get(get('UPN').toUpperCase()) || (type !== '품목 Master' && legacyId ? byProductId.get(legacyId.toUpperCase()) : undefined);
+    const upn = get('UPN') || (product ? dkUpn(product) : legacyId);
     const item = {productId:product?.id, location:get('위치'), lotNo:get('LOT'), type:get('구분'),
       qty:dkUploadNumber(row['수량']), date:dkISO(row['거래일자']), expiryDate:dkISO(row['유효기간']), memo:get(type === '미정리 재고' ? '사유' : '비고')};
     let issue = '', duplicate = false, key = '';
+    if (type === '거래처 Master') {
+      Object.assign(item,{code:get('거래처코드'),name:get('거래처명'),manager:get('담당자'),phone:get('연락처'),address:get('주소'),memo:get('비고'),cutoff:dkUploadCutoff(get('매출마감일'))});
+      if (!item.name) issue = '거래처명을 입력하세요.';
+      else if (Number.isNaN(item.cutoff)) issue = '매출마감일은 말일 또는 1~30으로 입력하세요.';
+      key = item.code ? 'code:'+item.code : 'name:'+item.name;
+      if (!issue && seen.has(key)) duplicate = true;
+      if (!issue) seen.add(key);
+      return {line:i+2,product:null,item,upn:item.code,issue,duplicate,key};
+    }
     if (!upn || (!product && type !== '품목 Master')) issue = '등록된 UPN을 확인하세요.';
     if (!issue && type === '품목 Master') {
       const status = get('상태');
@@ -50,10 +95,10 @@ function dkUploadValidate(type, sources, mode) {
     if (!issue && type === '단가') {
       item.hospital = get('거래처');
       if(dkCustomer() && item.hospital!==dkCustomer())issue='선택한 거래처와 단가 거래처가 다릅니다.';
-      item.purchase = dkUploadNumber(row['매입단가']);
-      item.sale = dkUploadNumber(row['판매단가'] ?? row['기본판매단가']);
-      item.effective = dkISO(row['적용일']);
-      if (![item.purchase,item.sale].every(n => Number.isSafeInteger(n) && n >= 0) || !item.effective) issue = '단가와 적용일을 확인하세요.';
+      item.purchase = get('매입단가') ? dkUploadNumber(row['매입단가']) : null;
+      item.sale = dkUploadNumber(row['판매단가']);
+      item.effective = get('적용일') ? dkISO(row['적용일']) : today();
+      if (![item.sale,...(item.purchase === null ? [] : [item.purchase])].every(n => Number.isSafeInteger(n) && n >= 0) || !item.effective) issue = '단가와 적용일을 확인하세요.';
       if (item.hospital && !state.hospitals.some(h=>h.name===item.hospital)) issue = '등록된 거래처를 확인하세요.';
       key = JSON.stringify([upn.toUpperCase(),item.hospital]);
     }
@@ -81,7 +126,19 @@ function dkUploadValidate(type, sources, mode) {
 function dkUploadCommit(type, ready, mode) {
   const now = new Date().toISOString(), changes = [], keys = [];
   for (const {item,product,key} of ready) {
-    if (type === '품목 Master') {
+    if (type === '거래처 Master') {
+      ensureV6State();
+      ensureHospitalState();
+      const used = new Set(state.hospitals.map(h => String(h.code || '').trim()).filter(Boolean));
+      let hospital = item.code && state.hospitals.find(h => String(h.code || '').trim() === item.code) || state.hospitals.find(h => String(h.name || '').trim() === item.name);
+      const before = hospital ? {...hospital} : null;
+      if (!hospital) { hospital = {}; state.hospitals.push(hospital); }
+      migrateHospitalReferences(String(hospital.name || '').trim(),item.name);
+      Object.assign(hospital,{code:item.code || hospital.code || nextHospitalCode(used),name:item.name,manager:item.manager,phone:item.phone,address:item.address,memo:item.memo});
+      if (item.cutoff !== undefined) hospital.salesCutoffDay = item.cutoff;
+      sortHospitalMaster();
+      changes.push({code:hospital.code,before,after:{...hospital}});
+    } else if (type === '품목 Master') {
       const p = product || {id:createEventId('product'),stock:{},purchasePrice:0,defaultSalePrice:0};
       if (!product) state.products.push(p);
       const props = ['upn','name','franchise','category','category2','active'];
@@ -102,7 +159,7 @@ function dkUploadCommit(type, ready, mode) {
       const before = {purchase:product.purchasePrice,sale:item.hospital?existing?.salePrice:product.defaultSalePrice,effective:existing?.priceEffectiveDate};
       if(item.hospital)setHospitalPrice(product.id,item.hospital,item.sale,item.effective);
       else setDefaultSalePrice(product,item.sale,item.effective);
-      setPurchasePrice(product,item.purchase,item.effective);
+      if (item.purchase !== null) setPurchasePrice(product,item.purchase,item.effective);
       changes.push({upn:dkUpn(product),hospital:item.hospital,before,after:{purchase:item.purchase,sale:item.sale,effective:item.effective}});
     } else if (type === '유효기간') {
       changes.push({upn:dkUpn(product),lot:item.lotNo,...dkSetExpiry(product,item.lotNo,item.expiryDate,item.location)});
@@ -126,22 +183,22 @@ function renderCustomerUpload() {
   const count = (status, total) => '<div class="card dk-metric"><span>'+status+'</span><strong>'+qty(total)+'건</strong></div>';
   const errors = rows.filter(r => r.issue).length, duplicates = rows.filter(r => r.duplicate).length;
   byId('dkUploadMetrics').innerHTML = count('전체',rows.length)+count('반영 가능',rows.length-errors-duplicates)+count('오류',errors)+count('중복',duplicates);
-  dkList('uploads',rows.map(r => [r.line,r.upn,r.item.location,r.issue || (r.duplicate ? '중복 · 제외' : '반영 가능')]),renderCustomerUpload);
+  dkList('uploads',rows.map(r => [r.line,r.upn,type === '거래처 Master' ? r.item.name : type === '단가' ? (r.item.hospital || '기본 판매단가') : r.item.location,r.issue || (r.duplicate ? '중복 · 제외' : '반영 가능')]),renderCustomerUpload);
   byId('dkApply').disabled = !dkUploadSource || rows.length-errors-duplicates <= 0;
 }
 
 function initCustomerUpload() {
   byId('customerPage').innerHTML = '<div class="card"><h3>업로드 유형 선택</h3><div class="dk-controls">'+
-    dkLabel('유형',dkSelect('dkUploadType',Object.keys(dkUploadLayouts).map(v => '<option>'+dkText(v)+'</option>').join('')))+
+    dkLabel('유형',dkSelect('dkUploadType',Object.keys(dkUploadLayouts).map(v => '<option value="'+dkText(v)+'">'+dkText(dkUploadLabels[v] || v)+'</option>').join('')))+
     '<div id="dkStockMode">'+dkLabel('기초재고 반영 방식',dkSelect('dkMode','<option value="replace">기초재고 덮어쓰기</option><option value="delta">기초재고 증감</option>'))+'</div>'+
     '<button type="button" class="btn" id="dkSample">샘플양식 다운로드</button></div>'+
     '<label class="dk-upload-drop"><strong>업로드할 엑셀 파일 선택</strong><input id="dkFile" type="file" accept=".xlsx,.xls"></label></div>'+
     '<div class="dk-metrics" id="dkUploadMetrics"></div><div class="card"><div class="section-heading-row"><h3>데이터 미리보기</h3>'+
     '<div><button class="btn" id="dkClear">초기화</button> <button class="btn primary" id="dkApply">정상 행 최종 반영</button></div></div>'+
-    '<p id="dkUploadResult" aria-live="polite"></p>'+dkTable(['엑셀 행','UPN','위치','검증 결과'],'uploads')+'</div>'+
+    '<p id="dkUploadResult" aria-live="polite"></p>'+dkTable(['엑셀 행','UPN·코드','위치·거래처','검증 결과'],'uploads')+'</div>'+
     '<div class="card"><h3>공급사 양식</h3><a class="btn" href="transaction.html?tab=inbound">입고·회수 양식</a> <a class="btn" href="transaction.html?tab=outbound">출고 양식</a></div>';
   const hint = document.createElement('p'); hint.className='hint';
-  hint.textContent='단가 양식에서 거래처를 비우면 기본 판매단가를 반영합니다. 식별코드와 LOT의 앞자리 0을 유지하려면 엑셀에서 텍스트 형식으로 입력하세요.';
+  hint.textContent='단가 양식에서 거래처를 비우면 기본 판매단가를 반영합니다. 매입단가를 비우면 매입단가는 바꾸지 않고, 적용일을 비우면 오늘 날짜로 반영합니다. 식별코드와 LOT의 앞자리 0을 유지하려면 엑셀에서 텍스트 형식으로 입력하세요.';
   byId('dkFile').closest('.card').append(hint);
   const selectTypeHint = () => { hint.hidden = byId('dkUploadType').value !== '단가'; };
   const reset = () => {
@@ -159,7 +216,7 @@ function initCustomerUpload() {
   byId('dkClear').onclick = reset;
   byId('dkSample').onclick = () => {
     const type = byId('dkUploadType').value;
-    dkExcel(type+' 업로드 양식',dkUploadLayouts[type],[]);
+    dkExcel((dkUploadLabels[type] || type).replace(/ \(.*\)/,'')+' 업로드 양식',dkUploadLayouts[type],[]);
   };
   byId('dkFile').onchange = async event => {
     const file = event.target.files[0], type = byId('dkUploadType').value;

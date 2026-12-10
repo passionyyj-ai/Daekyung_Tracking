@@ -860,3 +860,29 @@ function saveStockAlertSettings(){
   const msg=byId('stockAlertMessage');if(msg)msg.textContent='재고 부족 기준을 저장했습니다.';
 }
 document.addEventListener('DOMContentLoaded',renderStockAlertSettings);
+
+// 거래처 Master 공용 도우미 (거래처 Master 화면과 엑셀 업로드에서 함께 사용)
+function migrateHospitalReferences(oldName,newName){
+  if(!oldName||oldName===newName)return;
+  state.transactions.forEach(t=>{if(t.location===oldName)t.location=newName;});
+  state.overuses.forEach(o=>{if(o.location===oldName)o.location=newName;});
+  state.hospitalPrices.forEach(x=>{if(x.hospitalName===oldName)x.hospitalName=newName;});
+  state.products.forEach(p=>{
+    if(p.stock?.[oldName]){
+      p.stock[newName]=Object.assign({},p.stock[oldName],p.stock[newName]||{});
+      delete p.stock[oldName];
+    }
+    if(p.salePrices && Object.prototype.hasOwnProperty.call(p.salePrices,oldName)){
+      p.salePrices[newName]=p.salePrices[oldName];
+      delete p.salePrices[oldName];
+    }
+  });
+  ['system','physical','result'].forEach(k=>(state.audit?.[k]||[]).forEach(x=>{
+    if(x.location===oldName)x.location=newName;
+  }));
+}
+function nextHospitalCode(usedCodes){
+  let n=1,code='';
+  do{code=`H${String(n++).padStart(3,'0')}`;}while(usedCodes.has(code));
+  return code;
+}
