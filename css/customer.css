@@ -236,3 +236,10 @@ main.main .form-grid .hint{margin:6px 0 0}
 .monthly-close-metrics .metric{background:#fff;border:1px solid var(--line,#e2e8f0);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
 .monthly-close-metrics .metric span{font-size:12px;font-weight:700;color:#64748b}
 .monthly-close-metrics .metric strong{font-size:18px}
+/* 왼쪽 메뉴: 모든 화면에서 같은 너비·글꼴 */
+.app{grid-template-columns:clamp(160px,13vw,205px) minmax(0,1fr)}
+.side{width:100%;max-width:none;padding:18px 10px}
+.side .sub,.side .eyebrow,.promo{display:none}
+.side .brand{font-size:18px;margin:4px 8px 18px}
+.side .page-link{font-size:13px;padding:10px;border-radius:5px}
+.ppt-extra summary{padding:12px;color:#b6c7e4;cursor:pointer}

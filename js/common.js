@@ -507,9 +507,10 @@ function updateNav() { const page=location.pathname.split('/').pop()||'index.htm
 const DK_PAGE_VERSION='20261207';
 const DK_MENU_DEFS=[
   ['dashboard','Dashboard','index.html'],['transactions','입출고 직접 입력','transaction.html'],['inventory','재고관리','inventory.html'],['pending','미정리 재고관리','pending.html'],['expiry','유효기간 관리','expiry.html'],
-  ['products','품목 Master','master.html'],['prices','단가관리','price.html'],['uploads','엑셀 업로드','uploads.html'],['history','이력 관리','history.html'],
-  ['hospitals','거래처 Master','hospital.html'],['hospitalPrices','병원별 판매단가','hospital_price.html'],['monthlyClose','월별 마감','monthly_close.html'],['reports','보고서','report.html'],['audit','재고 감사','audit.html'],['settings','환경설정','settings.html']
+  ['products','품목 Master','master.html'],['prices','단가관리','price.html'],['hospitals','거래처 Master','hospital.html'],['hospitalPrices','병원별 판매단가','hospital_price.html'],
+  ['uploads','엑셀 업로드','uploads.html'],['history','이력 관리','history.html'],['monthlyClose','월별 마감','monthly_close.html'],['reports','보고서','report.html'],['audit','재고 감사','audit.html'],['settings','환경설정','settings.html']
 ];
+const DK_MAIN_MENUS=new Set(['dashboard','transactions','inventory','pending','expiry','products','prices','hospitals','hospitalPrices']);
 const DK_ROLE_LABELS={admin:'관리자',inventory:'재고담당',sales:'영업담당',viewer:'조회전용'};
 const DK_DEFAULT_ROLE_ACCESS={
   admin:['dashboard','transactions','inventory','pending','expiry','uploads','history','products','hospitals','hospitalPrices','prices','monthlyClose','reports','audit','settings'],
@@ -517,7 +518,7 @@ const DK_DEFAULT_ROLE_ACCESS={
   sales:['dashboard','transactions','inventory','pending','expiry','uploads','history','hospitals','hospitalPrices','prices','monthlyClose','reports'],
   viewer:['dashboard','inventory','reports','expiry']
 };
-const DK_MENU_ICONS={dashboard:'📊',transactions:'🧾',inventory:'📦',products:'📁',hospitals:'🏥',hospitalPrices:'🏷️',prices:'💰',monthlyClose:'🗓️',reports:'📈',audit:'🔍',settings:'⚙️'};
+const DK_MENU_ICONS={dashboard:'📊',transactions:'🧾',inventory:'📦',pending:'⏳',expiry:'📅',uploads:'📤',history:'🕘',products:'📁',hospitals:'🏥',hospitalPrices:'🏷️',prices:'💰',monthlyClose:'🗓️',reports:'📈',audit:'🔍',settings:'⚙️'};
 function ensureNavigationMenu(){
   const nav=document.querySelector('.nav');if(!nav)return;
   DK_MENU_DEFS.forEach(([key,label,href])=>{
@@ -527,7 +528,16 @@ function ensureNavigationMenu(){
     link.textContent=`${DK_MENU_ICONS[key]||''} ${label}`.trim();
     link.classList.toggle('active',currentMenuKey()===key);
   });
-  DK_MENU_DEFS.forEach(([, ,href])=>{const link=[...nav.querySelectorAll('.page-link')].find(a=>(a.getAttribute('href')||'').split('?')[0].toLowerCase()===href);if(link)nav.appendChild(link);});
+  // 자주 쓰는 메뉴는 위에, 나머지는 '기타 업무' 아래에 둔다 (모든 화면 공통).
+  let extra=nav.querySelector('details.ppt-extra');
+  if(!extra){extra=document.createElement('details');extra.className='ppt-extra';const title=document.createElement('summary');title.textContent='기타 업무';extra.append(title);}
+  DK_MENU_DEFS.forEach(([key, ,href])=>{
+    const link=[...nav.querySelectorAll('.page-link')].find(a=>(a.getAttribute('href')||'').split('?')[0].toLowerCase()===href);
+    if(!link)return;
+    (DK_MAIN_MENUS.has(key)?nav:extra).appendChild(link);
+  });
+  nav.appendChild(extra);
+  if(extra.querySelector('.page-link.active'))extra.open=true;
 }
 function getRoleAccess(role){
   const configured=state?.settings?.roleMenuAccess?.[role];

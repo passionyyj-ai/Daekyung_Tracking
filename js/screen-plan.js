@@ -49,16 +49,6 @@ function applyScreenPlan(){
       grid.replaceChildren(fields[2],fields[0],fields[1],fields[3],...extra.children,fields[4],fields[5]);extra.remove();
     }
   }
-  const nav=document.querySelector('.side .nav');
-  if(nav){
-    const extra=document.createElement('details');extra.className='ppt-extra';
-    const title=document.createElement('summary');title.textContent='기타 업무';extra.append(title);
-    for(const link of [...nav.querySelectorAll('a.page-link')]){
-      const target=link.pathname.split('/').pop().replace('.html','');
-      if(!pptPages.has(target))extra.append(link);
-    }
-    nav.append(extra);
-  }
 }
 function byIdFrom(root,id){return root.querySelector('#'+id);}
 document.addEventListener('DOMContentLoaded',applyScreenPlan);
