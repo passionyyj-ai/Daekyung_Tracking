@@ -2,14 +2,12 @@ let dkInventoryRows=[];
 const dkInventoryColumns=['위치','Franchise','카테고리','카테고리2','UPN','제품명','기초재고','현재고','입고','출고','사용','선납','기준재고','상태'];
 
 function dkStockStatus(current, base) {
-  if(current < 0) return '음수';
-  if(current === 0) return '소진';
-  if(current < base) return '부족';
-  return '정상';
+  return dkStockLevel(current, base);
 }
 
 function dkStockFilter(row, filter){
-  if(filter==='긴급')return row.current<0 || row.p.active!==false && row.current===0 && row.base>0;
+  if(filter==='부족')filter='주의';
+  if(filter==='긴급')return row.current<0 || row.p.active!==false && dkIsUrgentStock(row.status);
   return !filter || row.status===filter;
 }
 
@@ -54,7 +52,7 @@ function renderInventory(){
   const visible=dkPage('inventory',dkInventoryRows,renderInventory,size);
   const offset=(Number(pages.dataset.page)-1)*size;
   byId('inventoryTable').innerHTML=visible.map((r,i)=>{
-    const index=offset+i, label={정상:'ok',부족:'warn',소진:'warn',음수:'danger'}[r.status];
+    const index=offset+i, label={정상:'ok',주의:'warn',긴급:'danger',소진:'danger',음수:'danger'}[r.status];
     return '<tr>'+r.values.slice(0,-1).map((v,j)=>'<td>'+dkText(j>=6 ? qty(v)+' EA' : v)+'</td>').join('')+
       '<td><span class="pill '+label+'">'+r.status+'</span></td><td><button class="btn" onclick="dkEditBase('+index+')">수정</button> <button class="btn" onclick="dkStockHistory('+index+')">이력</button></td></tr>';
   }).join('')||'<tr><td colspan="15" class="empty">조회 결과가 없습니다.</td></tr>';
