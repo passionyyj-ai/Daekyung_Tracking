@@ -177,7 +177,11 @@
   }
   function tableSyncEnabled(stateData){
     if(cfg.tableSync===false)return false;
-    return cfg.tableSync===true||stateData?.settings?.tableSync===true;
+    if(cfg.tableSync===true)return true;
+    const s=stateData?.settings||{};
+    // 되돌리기 이후에는 오래된 브라우저가 tableSync:true를 다시 올려도 켜지지 않도록 해제 시각을 우선합니다.
+    if(s.tableSyncDisabledAt&&String(s.tableSyncDisabledAt)>String(s.tableSyncMigratedAt||''))return false;
+    return s.tableSync===true;
   }
   function stripRowArrays(stateData){
     if(!stateData||typeof stateData!=='object')return stateData;
@@ -423,7 +427,8 @@
       if(currentError)throw currentError;
       const reasonText=String(reason||'');
       const destructiveReason=reasonText==='restore'||reasonText.startsWith('reset');
-      const rowMode=tableSyncEnabled(current?.state_data)||tableSyncEnabled(state);
+      // 저장 방식은 서버 상태를 기준으로 판단합니다(되돌리기 후 오래된 브라우저가 다시 켜지 않도록).
+      const rowMode=current?.state_data?tableSyncEnabled(current.state_data):tableSyncEnabled(state);
       if(rowMode&&!rowSync.loaded)await pullAllRows(c,{});
       if(rowMode){await pushRows(c,state,destructiveReason);await pullRowChanges(c,state);}
       const finalState=rowMode
@@ -454,7 +459,8 @@
     syncing=true;status.syncing=true;emit();
     try{
       const now=new Date().toISOString();
-      const rowMode=tableSyncEnabled(state);
+      const {data:currentMain}=await c.from('app_state').select('state_data').eq('workspace_id',cfg.workspaceId).maybeSingle();
+      const rowMode=currentMain?.state_data?tableSyncEnabled(Object.assign({},currentMain.state_data,{settings:Object.assign({},currentMain.state_data.settings||{},state?.settings||{},{tableSyncDisabledAt:currentMain.state_data.settings?.tableSyncDisabledAt||state?.settings?.tableSyncDisabledAt})})):tableSyncEnabled(state);
       if(rowMode){if(!rowSync.loaded)await pullAllRows(c,{});await pushRows(c,state,true);}
       const appState=rowMode?stripRowArrays(state):state;
       const rows=[{workspace_id:cfg.workspaceId,state_data:appState,updated_by:s.user.id,last_reason:reason,updated_at:now}];
