@@ -38,6 +38,24 @@ function dkUploadCutoff(text) {
   if (day === 31) day = 0;
   return Number.isInteger(day) && day >= 0 && day <= 30 && /[0-9]|말일/.test(text) ? day : NaN;
 }
+// 샘플양식에 넣는 예시 1행. 등록된 품목·거래처가 있으면 그 값을 써서 바로 검증을 통과하게 한다.
+function dkUploadSampleRow(type) {
+  const product = state.products.find(p => p.active !== false && dkUpn(p)) || state.products[0];
+  const upn = product ? dkUpn(product) || product.id : 'UPN0001';
+  const name = product?.name || '샘플 제품';
+  const hospital = (state.hospitals || []).find(h => h.name && h.tradeEnded !== true)?.name || '샘플거래처';
+  const day = today();
+  const samples = {
+    '품목 Master':[upn,name,product?.franchise || '',product?.category || '미분류',product?.category2 || '',product?.active === false ? '사용 중지' : '사용'],
+    '거래처 Master':['H999','샘플거래처','홍길동','010-0000-0000','대구광역시 중구','예시 행입니다','말일'],
+    '재고수량':[upn,'사무실','LOT0001','2027-12-31',10,5],
+    '입출고':[day,hospital,'선납',upn,'LOT0001','2027-12-31',1,'예시 행입니다'],
+    '단가':[upn,hospital,10000,15000,day],
+    '유효기간':[upn,'사무실','LOT0001','2027-12-31'],
+    '미정리 재고':[day,hospital,upn,'LOT0001','2027-12-31',1,'청구 대기']
+  };
+  return samples[type] || [];
+}
 let dkUploadSource = null;
 
 function dkUploadNumber(value) {
@@ -230,7 +248,7 @@ function initCustomerUpload() {
   byId('dkClear').onclick = reset;
   byId('dkSample').onclick = () => {
     const type = byId('dkUploadType').value;
-    dkExcel((dkUploadLabels[type] || type).replace(/ \(.*\)/,'')+' 업로드 양식',dkUploadLayouts[type],[]);
+    dkExcel((dkUploadLabels[type] || type).replace(/ \(.*\)/,'')+' 업로드 양식',dkUploadLayouts[type],[dkUploadSampleRow(type)]);
   };
   byId('dkFile').onchange = async event => {
     const file = event.target.files[0], type = byId('dkUploadType').value;
