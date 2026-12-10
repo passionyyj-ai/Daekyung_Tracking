@@ -53,30 +53,6 @@ function saveVisibleHospitalPrices(){
   byId('hpResult').innerHTML=`<span class="pill ok">${ok}건 저장</span>`;
   renderHospitalPrice();
 }
-function handleHospitalPriceUpload(e){
-  const file=e.target.files[0]; if(!file) return;
-  readWorkbook(file, rows=>{
-    let ok=0, skip=0;
-    rows.forEach(r=>{
-      const hospitalName = r['병원명'] || r['병원'];
-      const productId = r['ID'] || r['품목ID'];
-      const productName = r['품목명'];
-      const p = productId ? productById(productId) : state.products.find(x=>x.name===productName);
-      if(!hospitalName || !p){skip++; return;}
-      setHospitalPrice(p.id, hospitalName, parseNumber(r['판매단가']||r['병원판매단가']));
-      ok++;
-    });
-    addHistory('병원별단가업로드',file.name,ok);
-    byId('hpResult').innerHTML=`<span class="pill ok">${ok}건 반영</span>`+(skip?` <span class="pill warn">${skip}건 제외</span>`:'');
-    renderHospitalPrice();
-  });
-}
-function downloadHospitalPriceSample(){
-  const p=state.products[0];
-  const h=state.hospitals[0];
-  const rows=[['병원명','ID','품목명','판매단가'],[h?.name||'경북대',p?.id||'P001',p?.name||'Sample Guidewire',15000]];
-  download('HospitalPrice_upload.csv',toCSV(rows),'text/csv;charset=utf-8');
-}
 function exportHospitalPriceCSV(){
   ensureV6State();
   const rows=[['병원명','ID','제품카테고리','품목명','기본판매단가','병원판매단가','매입단가']];

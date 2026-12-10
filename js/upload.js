@@ -178,52 +178,6 @@ function dkRefreshTransactionLots(fill=false){
   byId('mLotOptions').innerHTML=lots.map(lot=>'<option value="'+dkText(lot)+'"></option>').join('');
   if(fill)byId('mExpiry').value=dkExpiryCatalog().get(dkLotKey(id,byId('mLot').value.trim()))||'';
 }
-function handleTxUpload(e){
-  const file = e.target.files[0];
-  if(!file) return;
-  readWorkbook(file, rows => {
-    let ok = 0, skip = 0, closedSkip = 0;
-    rows.forEach(r => {
-      const productId = String(r['ID'] || r['품목ID'] || '').trim();
-      const name = r['품목명'];
-      const p = productId ? state.products.find(x => String(x.id) === productId) : state.products.find(x => x.name === name);
-      const type = r['구분'] || '사용';
-      const location = r['병원'] || r['위치'] || '사무실';
-      const qtyValue = parseNumber(r['수량']);
-      const txDate=normalizeDate(r['날짜']);
-      if(isMonthClosed(txDate)){closedSkip++;return;}
-      if(!p || !qtyValue) { skip++; return; }
-      if(['선납','회수'].includes(type) && location === '사무실') { skip++; return; }
-
-      const now=new Date().toISOString();
-      state.transactions.unshift({
-        id:createEventId('tx'),
-        date: txDate,
-        location,
-        type,
-        productId: p.id,
-        qty: qtyValue,
-        memo: r['비고'] || '',
-        createdAt:now,
-        updatedAt:now
-      });
-      ok++;
-    });
-    addHistory('거래업로드', file.name, ok);
-    byId('txUploadResult').innerHTML = `<span class="pill ok">${ok}건 반영</span>` + (skip ? ` <span class="pill warn">${skip}건 제외</span>` : '') + (closedSkip ? ` <span class="pill warn">마감월 ${closedSkip}건 제외</span>` : '');
-    renderTx();
-  });
-}
-document.addEventListener('DOMContentLoaded',()=>{
-  byId('mDate').value=today();locationOptions(byId('mLoc'));productOptions(byId('mProd'));byId('mProd').value='';
-  for(const id of ['mProd','mLoc','mType','mLot'])byId(id).addEventListener('change',()=>dkRefreshTransactionLots(true));
-  renderTx();
-});
-
-
-// 품목명 검색 팝업: 카테고리 필터 + 품목명 LIKE(부분 일치) 검색
-let activeProductSelectId = 'mProd';
-
 function openProductSearchPopup(targetSelectId='mProd'){
   activeProductSelectId = targetSelectId;
   const modal = byId('productSearchModal');
@@ -278,15 +232,3 @@ document.addEventListener('keydown', (e)=>{
   if(e.key === 'Escape' && !byId('productSearchModal')?.classList.contains('hidden')) closeProductSearchPopup();
 });
 
-function downloadTxSample(){
-  const p=state.products[0]||{};
-  const rows=[['날짜','병원','구분','ID','품목명','수량','비고'],[today(),'경북대','선납',p.id||'',p.name||'',1,'사무실 → 병원'],[today(),'경북대','사용',p.id||'',p.name||'',1,'병원 사용'],[today(),'경북대','회수',p.id||'',p.name||'',1,'병원 → 사무실']];
-  if(window.XLSX){
-    const ws=XLSX.utils.aoa_to_sheet(rows);
-    const wb=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, '거래업로드');
-    XLSX.writeFile(wb, 'Transaction_upload.xlsx');
-  } else {
-    download('Transaction_upload.csv',toCSV(rows),'text/csv;charset=utf-8');
-  }
-}
