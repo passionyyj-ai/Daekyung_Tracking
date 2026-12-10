@@ -16,6 +16,7 @@ function resetManualTxForm(){
   byId('mLot').value='';
   byId('mExpiry').value='';
   dkRefreshTransactionLots();
+  if(typeof dkTxProductInfo==='function')dkTxProductInfo();
   const saveButton=byId('manualTxSaveBtn');
   if(saveButton)saveButton.textContent='등록';
   byId('manualTxCancelBtn')?.classList.add('hidden');
@@ -99,6 +100,7 @@ function editTransaction(id){
   byId('mLot').value=dkLot(tx);
   byId('mExpiry').value=tx.expiryDate||'';
   dkRefreshTransactionLots();
+  if(typeof dkTxProductInfo==='function')dkTxProductInfo();
   byId('mQty').value=Number(tx.qty||1);
   byId('mMemo').value=tx.memo||'';
   byId('manualTxSaveBtn').textContent='수정 저장';
@@ -232,3 +234,39 @@ document.addEventListener('keydown', (e)=>{
   if(e.key === 'Escape' && !byId('productSearchModal')?.classList.contains('hidden')) closeProductSearchPopup();
 });
 
+// 제품·LOT 자동 연동: 제품을 고르면 Master 정보와 LOT 목록을, 기존 LOT를 고르면 유효기간을 채운다.
+function dkTxProductInfo(){
+  const info=byId('mProdInfo');if(!info)return;
+  const p=productById(byId('mProd').value);
+  if(!p){info.textContent='';return;}
+  const type=byId('mType').value, loc=byId('mLoc').value;
+  const source=type==='선납'?'사무실':(loc||'사무실');
+  const lots=dkLotRows().filter(r=>r.productId===p.id&&r.location===source&&r.count>0);
+  const parts=['UPN '+(dkUpn(p)||p.id),p.category||'미분류',p.category2,source+' 현재고 '+qty(currentQty(p,source))+' EA'];
+  if(lots.some(r=>r.lot))parts.push('LOT '+lots.filter(r=>r.lot).map(r=>r.lot+'('+qty(r.count)+')').join(', '));
+  info.textContent=parts.filter(Boolean).join(' · ');
+}
+function dkTxLotChanged(){
+  const lot=byId('mLot').value.trim(), id=byId('mProd').value;
+  if(!lot||!id)return;
+  const expiry=dkExpiryCatalog().get(dkLotKey(id,lot));
+  if(expiry){byId('mExpiry').value=expiry;byId('mExpiry').classList.add('dk-autofilled');setTimeout(()=>byId('mExpiry')?.classList.remove('dk-autofilled'),1200);}
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  const prod=byId('mProd');if(!prod)return;
+  if(!byId('mProdInfo')){
+    const info=document.createElement('p');info.id='mProdInfo';info.className='hint dk-prod-info';info.setAttribute('aria-live','polite');
+    const card=byId('mDate').closest('.card');card.append(info);
+  }
+  const refresh=()=>{dkRefreshTransactionLots();dkTxProductInfo();};
+  prod.addEventListener('change',()=>{
+    // 제품이 바뀌면 이전 제품의 LOT·유효기간은 비운다.
+    if(!editingTransactionId){byId('mLot').value='';byId('mExpiry').value='';}
+    refresh();
+  });
+  byId('mType').addEventListener('change',refresh);
+  byId('mLoc').addEventListener('change',refresh);
+  byId('mLot').addEventListener('change',dkTxLotChanged);
+  byId('mLot').addEventListener('input',()=>{if(dkExpiryCatalog().has(dkLotKey(byId('mProd').value,byId('mLot').value.trim())))dkTxLotChanged();});
+  setTimeout(refresh,0);
+});
