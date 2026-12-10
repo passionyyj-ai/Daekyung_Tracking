@@ -507,8 +507,8 @@ function updateNav() { const page=location.pathname.split('/').pop()||'index.htm
 const DK_PAGE_VERSION='20261207';
 const DK_MENU_DEFS=[
   ['dashboard','Dashboard','index.html'],['transactions','입출고 직접 입력','transaction.html'],['inventory','재고관리','inventory.html'],['pending','미정리 재고관리','pending.html'],['expiry','유효기간 관리','expiry.html'],
-  ['products','품목 Master','master.html'],['hospitals','거래처 Master','hospital.html'],['hospitalPrices','병원별 판매단가','hospital_price.html'],
-  ['prices','단가관리','price.html'],['uploads','엑셀 업로드','uploads.html'],['history','이력 관리','history.html'],['monthlyClose','월별 마감','monthly_close.html'],['reports','보고서','report.html'],['audit','재고 감사','audit.html'],['settings','환경설정','settings.html']
+  ['products','품목 Master','master.html'],['prices','단가관리','price.html'],['uploads','엑셀 업로드','uploads.html'],['history','이력 관리','history.html'],
+  ['hospitals','거래처 Master','hospital.html'],['hospitalPrices','병원별 판매단가','hospital_price.html'],['monthlyClose','월별 마감','monthly_close.html'],['reports','보고서','report.html'],['audit','재고 감사','audit.html'],['settings','환경설정','settings.html']
 ];
 const DK_ROLE_LABELS={admin:'관리자',inventory:'재고담당',sales:'영업담당',viewer:'조회전용'};
 const DK_DEFAULT_ROLE_ACCESS={
@@ -819,3 +819,37 @@ function dkTxCost(t){return Number(t.qty||0)*purchasePriceOn(productById(t.produ
 function dkSalesTransactions(month,filter=()=>true){
   return (state.transactions||[]).filter(t=>dkIsSaleTx(t)&&filter(t)&&dkSalesMonth(t)===month);
 }
+
+/* ===== 재고 부족 기준 (환경설정) ===== */
+// 기준재고 대비 현재고 비율이 주의% 이하이면 '주의', 긴급% 이하이면 '긴급'.
+// 현재고 0은 '소진', 음수는 '음수'로 표시하며 둘 다 긴급으로 집계한다.
+const DK_STOCK_ALERT_DEFAULT={warnPct:50,urgentPct:20};
+function dkStockAlertSettings(){
+  const s=state.settings?.stockAlert||{};
+  const warn=Number(s.warnPct),urgent=Number(s.urgentPct);
+  return {warnPct:Number.isFinite(warn)&&warn>0?warn:DK_STOCK_ALERT_DEFAULT.warnPct,urgentPct:Number.isFinite(urgent)&&urgent>=0?urgent:DK_STOCK_ALERT_DEFAULT.urgentPct};
+}
+function dkStockLevel(current,base){
+  current=Number(current||0);base=Number(base||0);
+  if(current<0)return '음수';
+  if(current===0)return base>0?'소진':'정상';
+  if(base<=0)return '정상';
+  const {warnPct,urgentPct}=dkStockAlertSettings(),ratio=current/base*100;
+  if(ratio<=urgentPct)return '긴급';
+  if(ratio<=warnPct)return '주의';
+  return '정상';
+}
+function dkIsUrgentStock(status){return ['긴급','소진','음수'].includes(status);}
+function renderStockAlertSettings(){
+  const warn=byId('stockWarnPct'),urgent=byId('stockUrgentPct');if(!warn||!urgent)return;
+  const s=dkStockAlertSettings();warn.value=s.warnPct;urgent.value=s.urgentPct;
+}
+function saveStockAlertSettings(){
+  const warnPct=Number(byId('stockWarnPct').value),urgentPct=Number(byId('stockUrgentPct').value);
+  if(!Number.isFinite(warnPct)||!Number.isFinite(urgentPct)||warnPct<=0||warnPct>100||urgentPct<0||urgentPct>=warnPct)return alert('주의 %는 1~100, 긴급 %는 0 이상이고 주의 %보다 작아야 합니다.');
+  const before=dkStockAlertSettings();
+  state.settings=state.settings||{};state.settings.stockAlert={warnPct,urgentPct};
+  addHistory('재고 부족 기준 수정',`주의 ${warnPct}% 이하 · 긴급 ${urgentPct}% 이하`,1,{before:{warn:before.warnPct+'%',urgent:before.urgentPct+'%'},after:{warn:warnPct+'%',urgent:urgentPct+'%'}});
+  const msg=byId('stockAlertMessage');if(msg)msg.textContent='재고 부족 기준을 저장했습니다.';
+}
+document.addEventListener('DOMContentLoaded',renderStockAlertSettings);

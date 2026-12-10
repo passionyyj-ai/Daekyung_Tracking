@@ -76,6 +76,7 @@
   }
   function renderRoleAccess(){
     const target=$('roleAccessTable');if(!target||!window.DK_MENU_DEFS)return;
+    const head=$('roleAccessHead');if(head)head.innerHTML='<th>권한</th>'+DK_MENU_DEFS.map(([,label])=>`<th>${escape(label)}</th>`).join('');
     const roles=['admin','inventory','sales','viewer'];
     target.innerHTML=roles.map(role=>{
       const allowed=new Set(getRoleAccess(role));

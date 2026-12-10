@@ -33,8 +33,8 @@ function renderAlerts(summary){
   const pending=state.overuses.filter(r=>dkIncludesLocation(r.location)&&r.status==='미정리').length;
   if(pending)alerts.push({tone:'danger',icon:'!',title:'미정리 재고',detail:qty(pending)+'건의 실제 후속 처리가 남아 있습니다.',href:'pending.html'});
   const shortages=dkDashboardShortages();
-  if(shortages.urgent)alerts.push({tone:'danger',icon:'!',title:'긴급 · 소진 또는 음수',detail:qty(shortages.urgent)+'건',href:'inventory.html?status=긴급'});
-  if(shortages.low)alerts.push({tone:'warning',icon:'!',title:'주의 · 기준재고 미만',detail:qty(shortages.low)+'건',href:'inventory.html?status=부족'});
+  if(shortages.urgent)alerts.push({tone:'danger',icon:'!',title:'긴급 · 긴급 비율 이하·소진·음수',detail:qty(shortages.urgent)+'건',href:'inventory.html?status=긴급'});
+  if(shortages.low)alerts.push({tone:'warning',icon:'!',title:'주의 · 기준재고 대비 주의 비율 이하',detail:qty(shortages.low)+'건',href:'inventory.html?status=주의'});
   const expiry=dkLotRows().filter(r=>r.count>0&&['만료','3개월 이내'].includes(r.status)).length;
   if(expiry)alerts.push({tone:'warning',icon:'!',title:'유효기간 확인',detail:qty(expiry)+'건이 만료되었거나 3개월 이내에 만료됩니다.',href:'expiry.html'});
   if(!summary.transactionCount)alerts.push({tone:'neutral',icon:'–',title:'당월 거래 없음',detail:'선택한 월에 등록된 거래가 없습니다.',href:'transaction.html?tab=manual'});
@@ -56,8 +56,9 @@ function dkDashboardShortages(){
   for(const p of state.products){
     for(const location of dkLocations()){
       const base=Number(stockCell(p,location).base||0), current=currentQty(p,location);
-      if(current<0||p.active!==false&&base>0&&current===0)urgent++;
-      else if(current>0&&current<base)low++;
+      const status=dkStockLevel(current,base);
+      if(current<0||p.active!==false&&dkIsUrgentStock(status))urgent++;
+      else if(status==='주의')low++;
     }
   }
   return {urgent,low};
