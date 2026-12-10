@@ -25,7 +25,7 @@ function getLocations() {
   const hospitalNames = Array.isArray(state?.hospitals)
     ? sortHospitalMaster().map(h=>String(h?.name||'').trim()).filter(Boolean)
     : [];
-  const locations = hospitalNames.length ? ['사무실', ...hospitalNames] : LOCATIONS;
+  const locations = Array.isArray(state?.hospitals) ? ['사무실', ...hospitalNames] : LOCATIONS;
   return [...new Set(locations)];
 }
 const TX_TYPES = ['입고','사용','선납','회수','조정(+)','조정(-)'];
