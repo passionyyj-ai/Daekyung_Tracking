@@ -40,7 +40,7 @@ function renderExpiry() {
     dkMatches(r.product,byId('dkQuery').value) &&
     (!byId('dkStatus').value || byId('dkStatus').value === r.status) &&
     (!min || r.expiry && r.expiry >= min) && (!max || r.expiry && r.expiry <= max));
-  dkShown = dkPayloads.map(r => [r.location,r.product?.name,dkUpn(r.product),r.lot || '미지정',r.expiry,r.days,r.count,r.status]);
+  dkShown = dkPayloads.map(r => [r.location,r.product?.name,dkUpn(r.product),dkLotLabel(r.lot),r.expiry,r.days,r.count,r.status]);
   dkList('expiry',dkShown,renderExpiry,i => dkCanEditExpiry() && dkPayloads[dkPageOffset('expiry')+i]?.lot ?
     '<button type="button" class="btn" onclick="dkEditExpiry('+ (dkPageOffset('expiry')+i) +')">수정</button>' : '—');
 }
@@ -143,7 +143,7 @@ function renderPending() {
   const query=byId('dkQuery').value;
   dkPayloads = state.overuses.filter(o => dkIncludesLocation(o.location) && (!status || o.status === status) && (!start || o.date>=start) && (!end || o.date<=end) &&
     (dkMatches(productById(o.productId),query) || dkLot(o).toLowerCase().includes(query.trim().toLowerCase()))).slice().sort((a,b) => String(b.date).localeCompare(String(a.date)));
-  dkShown = dkPayloads.map(o => [o.date,o.location,productById(o.productId)?.name,dkUpn(productById(o.productId)),dkLot(o),o.expiryDate,o.qty,o.memo,o.resolutionType || '미확정',o.status]);
+  dkShown = dkPayloads.map(o => [o.date,o.location,productById(o.productId)?.name,dkUpn(productById(o.productId)),dkLotLabel(dkLot(o)),o.expiryDate,o.qty,o.memo,o.resolutionType || '미확정',o.status]);
   dkList('pending',dkShown,renderPending,i => {
     const index = dkPageOffset('pending')+i, row = dkPayloads[index];
     if (row.status !== '미정리') return row.followupId ? '사용 거래 연결' : '—';

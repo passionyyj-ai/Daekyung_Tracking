@@ -44,6 +44,12 @@ function dkLot(tx) {
   return String(tx.lotNo || tx.lot || '').trim();
 }
 
+// LOT 없이 들어온 수량(기초재고, LOT 없는 거래)을 모든 화면에서 같은 이름으로 보여 준다.
+const DK_NO_LOT = 'LOT 미지정';
+function dkLotLabel(lot) {
+  return String(lot || '').trim() || DK_NO_LOT;
+}
+
 function dkISO(value) {
   if (typeof value === 'number') {
     const parsed = XLSX.SSF.parse_date_code(value);
@@ -89,10 +95,20 @@ function dkLotRows() {
   }
   for (const product of state.products) {
     for (const [location, cell] of Object.entries(product.stock || {})) {
-      if (!Number(cell?.stock)) continue;
-      const key = JSON.stringify([location, product.id, '']);
-      if (!rows.has(key)) rows.set(key, {location, productId:product.id, lot:'', count:0, expiry:''});
-      rows.get(key).count += Number(cell.stock);
+      // 기초재고 중 LOT가 지정된 수량은 그 LOT로, 나머지는 LOT 미지정으로 잡는다.
+      let rest = Number(cell?.stock || 0);
+      const parts = [];
+      for (const [lot, count] of Object.entries(cell?.lots || {})) {
+        if (!String(lot).trim() || !Number(count)) continue;
+        parts.push([String(lot).trim(), Number(count)]);
+        rest -= Number(count);
+      }
+      if (rest) parts.push(['', rest]);
+      for (const [lot, count] of parts) {
+        const key = JSON.stringify([location, product.id, lot]);
+        if (!rows.has(key)) rows.set(key, {location, productId:product.id, lot, count:0, expiry:lot ? dates.get(dkLotKey(product.id,lot)) || '' : ''});
+        rows.get(key).count += count;
+      }
     }
     for (const entry of Object.values(product.lotExpiry || {})) {
       if (!entry.location) continue;
