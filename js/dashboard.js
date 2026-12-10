@@ -46,7 +46,7 @@ function renderDashboard(){
   const month=dashboardMonth(),s=monthlyPeriodSummary(month),previous=monthlyPeriodSummary(previousMonth(month)),v=s.values;
   byId('dashboardPeriodLabel').textContent=`${s.month} 월간 현황 · 재고는 ${s.end} 기준`;
   byId('dashboardCloseStatus').textContent=s.closed?'마감 완료':'마감 전';byId('dashboardCloseStatus').className=`dashboard-status-chip ${s.closed?'closed':'open'}`;
-  byId('recentTx').innerHTML=s.transactions.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,10).map(t=>`<tr><td>${safeText(t.date)}</td><td>${safeText(t.location)}</td><td><span class="tx-type type-${safeText(t.type)}">${safeText(t.type)}</span></td><td>${safeText(productById(t.productId)?.name||'미등록 품목')}</td><td>${safeText(dkLot(t))}</td><td>${qty(t.qty)} EA</td></tr>`).join('')||'<tr><td colspan="7" class="empty">선택한 월의 거래 내역이 없습니다.</td></tr>';
+  byId('recentTx').innerHTML=s.transactions.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,10).map(t=>`<tr><td>${safeText(t.date)}</td><td>${safeText(t.location)}</td><td><span class="tx-type type-${safeText(String(t.type).replace(/[()+-]/g,''))}">${safeText(t.type)}</span></td><td>${safeText(productById(t.productId)?.name||'미등록 품목')}</td><td>${safeText(dkLot(t))}</td><td>${qty(t.qty)} EA</td></tr>`).join('')||'<tr><td colspan="7" class="empty">선택한 월의 거래 내역이 없습니다.</td></tr>';
   renderAlerts(s);renderCustomerDashboard(s,previous);
 }
 document.addEventListener('DOMContentLoaded',()=>{if(byId('dashboardMonth'))byId('dashboardMonth').value=today().slice(0,7);renderDashboard();});
@@ -98,27 +98,38 @@ function renderCustomerDashboard(s,previous){
   if(!cards)return;
   cards.innerHTML=dkExpiryCards(lots,true);
   const units=lots.filter(r=>r.count>0&&['3개월 이내','3~6개월','6~12개월'].includes(r.status)).reduce((n,r)=>n+r.count,0);
-  byId('dkExpiryUnits').textContent='오늘 기준 · 12개월 이내 '+qty(units)+' EA';
-  const locations=Object.values(s.loc);
-  const card=([label,value])=>'<div class="card dk-metric"><span>'+label+'</span><strong>'+value+'</strong></div>';
+  byId('dkExpiryUnits').innerHTML='오늘 기준 · 12개월 이내 재고수량 <b>'+qty(units)+'</b> EA';
+  const locations=Object.values(s.loc), prevLocations=Object.values(previous.loc||{});
+  const prev2=monthlyPeriodSummary(previousMonth(previousMonth(s.month)));
+  const inQty=rows=>rows.reduce((n,r)=>n+r.in,0), outQty=rows=>rows.reduce((n,r)=>n+r.use+r.prepaid+r.recovery,0);
+  const won=n=>(n<0?'-':'')+'₩'+money(Math.abs(n));
   byId('moneyMetrics').innerHTML=[
-    ['전월 매출금액',money(previous.salesAmount)+'원'],['당월 매출금액',money(s.salesAmount)+'원'],
-    ['전월 이월 매출',s.carryIn===undefined?'마감 당시 미집계':money(s.carryIn)+'원'],['익월 이월 매출',s.carryOut===undefined?'마감 당시 미집계':money(s.carryOut)+'원'],
-    ['현재고 금액',money(s.values.total)+'원'],['재고 증감',money(s.values.total-previous.values.total)+'원']
-  ].map(card).join('');
+    {label:'전월 매출금액',icon:'₩',tone:'blue',value:previous.salesAmount,prev:prev2.salesAmount,fmt:won},
+    {label:'당월 매출금액',icon:'📈',tone:'blue',value:s.salesAmount,prev:previous.salesAmount,fmt:won},
+    {label:'전월 이월 매출',icon:'↩',tone:'green',value:s.carryIn,prev:previous.carryIn,fmt:won},
+    {label:'익월 이월 매출',icon:'↪',tone:'green',value:s.carryOut,prev:previous.carryOut,fmt:won},
+    {label:'현재고 금액',icon:'📦',tone:'purple',value:s.values.total,prev:previous.values.total,fmt:won},
+    {label:'재고 증감',icon:'⇅',tone:'orange',value:s.values.total-previous.values.total,prev:previous.values.total-prev2.values.total,fmt:won,signed:true}
+  ].map(dkKpiCard).join('');
   const shortage=dkDashboardShortages();
+  const pending=state.overuses.filter(r=>dkIncludesLocation(r.location)&&r.status==='미정리').length;
+  const ea=n=>qty(n)+' <small>EA</small>';
   byId('dkDashboardMetrics').innerHTML=[
-    ['전월 재고',qty(previous.totalCurrent)+' EA'],['현재고',qty(s.totalCurrent)+' EA'],
-    ['입고',qty(locations.reduce((n,r)=>n+r.in,0))+' EA'],['출고 / 사용',qty(locations.reduce((n,r)=>n+r.use+r.prepaid+r.recovery,0))+' EA'],
-    ['재고 부족',qty(shortage.urgent+shortage.low)+'건'],['미정리 재고',qty(state.overuses.filter(r=>dkIncludesLocation(r.location)&&r.status==='미정리').length)+'건']
-  ].map(card).join('');
+    {label:'전월 재고수량',icon:'↻',tone:'blue',value:previous.totalCurrent,prev:prev2.totalCurrent,fmt:ea},
+    {label:'현재 재고수량',icon:'◎',tone:'blue',value:s.totalCurrent,prev:previous.totalCurrent,fmt:ea},
+    {label:'입고수량',icon:'⇥',tone:'green',value:inQty(locations),prev:inQty(prevLocations),fmt:ea},
+    {label:'출고 / 사용수량',icon:'⇤',tone:'green',value:outQty(locations),prev:outQty(prevLocations),fmt:ea},
+    {label:'재고 부족 품목',icon:'⚠',tone:'orange',value:shortage.urgent+shortage.low,fmt:n=>qty(n)+' <small>건</small>',
+      note:shortage.urgent+shortage.low?'<span class="kpi-urgent">긴급 '+qty(shortage.urgent)+'건</span> · <span class="kpi-warn">주의 '+qty(shortage.low)+'건</span>':'<span class="kpi-ok">부족 없음</span>',href:'inventory.html?status=긴급'},
+    {label:'미정리 재고',icon:'📄',tone:'red',value:pending,fmt:n=>qty(n)+' <small>건</small>',note:pending?'<span class="kpi-urgent">확인 필요</span>':'<span class="kpi-ok">정리 완료</span>',href:'pending.html'}
+  ].map(dkKpiCard).join('');
   const categories=new Map(), products=new Map(state.products.map(p=>[dkUpn(p),p]));
-  for(const [upn,,count] of dkDashboardProductRows(s.month)){
+  for(const [upn,,count,value] of dkDashboardProductRows(s.month)){
     const category=products.get(upn)?.category||'미분류';
-    categories.set(category,(categories.get(category)||0)+count);
+    const row=categories.get(category)||[0,0];row[0]+=count;row[1]+=Number(value||0);categories.set(category,row);
   }
-  renderStockMix('categoryMix',[...categories]);
-  renderStockMix('locationMix',s.locations.map(l=>[l,s.loc[l].current]));
+  renderStockMix('categoryMix',[...categories].map(([label,[count,value]])=>[label,count,value]),'amount');
+  renderStockMix('locationMix',s.locations.map(l=>[l,s.loc[l].current]),'share');
   byId('dkDashboardProducts').innerHTML=dkDashboardProductRows(s.month).slice(0,10).map(row=>
     '<tr>'+[row[0],row[1],qty(row[2])+' EA',money(row[3])+'원'].map(v=>'<td>'+dkText(v)+'</td>').join('')+'</tr>').join('')||
     '<tr><td colspan="4" class="empty">재고 내역이 없습니다.</td></tr>';
@@ -144,13 +155,31 @@ function dkDashboardHtml(){
   download('대경 Dashboard '+dashboardMonth()+'.html',html,'text/html;charset=utf-8');
 }
 
-function renderStockMix(id,rows){
+// 대시보드 지표 카드: 값, 전월 대비 증감(▲ 빨강 / ▼ 파랑), 아이콘
+function dkDeltaHtml(value,prev){
+  if(value===undefined||prev===undefined||value===null||prev===null)return '<span class="kpi-delta flat">전월 대비 —</span>';
+  const diff=Number(value||0)-Number(prev||0);
+  if(!diff)return '<span class="kpi-delta flat">전월 대비 변동 없음</span>';
+  const dir=diff>0?'up':'down', arrow=diff>0?'▲':'▼';
+  const rate=Number(prev)?Math.abs(diff/Math.abs(Number(prev))*100).toFixed(1)+'%':(diff>0?'신규':'—');
+  return '<span class="kpi-delta">전월 대비 <b class="'+dir+'">'+arrow+' '+rate+'</b></span>';
+}
+function dkKpiCard(k){
+  const missing=k.value===undefined||k.value===null;
+  const value=missing?'<span class="kpi-missing">마감 당시 미집계</span>':k.fmt(Number(k.value));
+  const negative=!missing&&Number(k.value)<0;
+  const tag=k.href?'a':'div', href=k.href?' href="'+k.href+'"':'';
+  return '<'+tag+href+' class="card dk-metric dk-kpi"><div class="kpi-head"><span>'+k.label+'</span><i class="kpi-icon '+k.tone+'">'+k.icon+'</i></div>'+
+    '<strong class="'+(negative?'neg':'')+'">'+value+'</strong>'+(k.note?'<span class="kpi-note">'+k.note+'</span>':dkDeltaHtml(k.value,k.prev))+'</'+tag+'>';
+}
+function renderStockMix(id,rows,extra){
   const colors=['#2663dc','#13a8a1','#e5ac2f','#7868cb','#69a54e','#a9b8cb'];
   const sorted=rows.filter(r=>r[1]>0).sort((a,b)=>b[1]-a[1]);
   const visible=sorted.slice(0,5);
-  if(sorted.length>5)visible.push(['기타 합계',sorted.slice(5).reduce((sum,r)=>sum+r[1],0)]);
+  if(sorted.length>5)visible.push(['기타 합계',sorted.slice(5).reduce((sum,r)=>sum+r[1],0),sorted.slice(5).reduce((sum,r)=>sum+Number(r[2]||0),0)]);
   const total=visible.reduce((sum,r)=>sum+r[1],0);
   let angle=0;
   const stops=visible.map((r,i)=>{const start=angle;angle+=360*r[1]/total;return colors[i]+' '+start+'deg '+angle+'deg';});
-  byId(id).innerHTML='<div class="ppt-mix"><div class="ppt-ring" style="background:'+(total?'conic-gradient('+stops.join(',')+')':'#e3eaf4')+'"><b>'+qty(total)+' EA</b></div><ul>'+visible.map(([label,n],i)=>'<li><i style="background:'+colors[i]+'"></i>'+dkText(label)+' <b>'+qty(n)+'</b></li>').join('')+'</ul></div>';
+  byId(id).innerHTML='<div class="ppt-mix"><div class="ppt-ring" style="background:'+(total?'conic-gradient('+stops.join(',')+')':'#e3eaf4')+'"><b>'+qty(total)+' EA</b></div><table class="mix-table"><thead><tr><th>'+(extra==='share'?'위치':'카테고리')+'</th><th>수량(EA)</th><th>'+(extra==='share'?'비율':'금액(원)')+'</th></tr></thead><tbody>'+
+    visible.map(([label,n,value],i)=>'<tr><td><i style="background:'+colors[i]+'"></i>'+dkText(label)+'</td><td>'+qty(n)+'</td><td>'+(extra==='share'?(total?(n/total*100).toFixed(1):'0.0')+'%':'₩'+money(value||0))+'</td></tr>').join('')+'</tbody></table></div>';
 }

@@ -243,3 +243,37 @@ main.main .form-grid .hint{margin:6px 0 0}
 .side .brand{font-size:18px;margin:4px 8px 18px}
 .side .page-link{font-size:13px;padding:10px;border-radius:5px}
 .ppt-extra summary{padding:12px;color:#b6c7e4;cursor:pointer}
+/* ===== Dashboard 지표 카드: 아이콘·색상·전월 대비 ===== */
+.dk-kpi{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:inherit}
+.dk-kpi .kpi-head{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.dk-kpi .kpi-head span{font-size:12px;font-weight:700;color:#334155}
+.kpi-icon{font-style:normal;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;font-size:13px;font-weight:900}
+.kpi-icon.blue{background:#e8f0ff;color:#2563eb}.kpi-icon.green{background:#e6f7ef;color:#16a34a}.kpi-icon.purple{background:#f1ebff;color:#7c3aed}
+.kpi-icon.orange{background:#fff3e0;color:#ea7a00}.kpi-icon.red{background:#ffe9e9;color:#e5484d}
+.dk-kpi strong{font-size:20px!important;color:#0f2348}.dk-kpi strong small{font-size:12px;color:#334155;margin-left:2px}
+.dk-kpi strong.neg{color:#e5484d}
+.kpi-delta,.kpi-note{font-size:12px;color:#475569;font-weight:700}
+.kpi-delta b.up{color:#e5484d}.kpi-delta b.down{color:#2563eb}.kpi-delta.flat{color:#94a3b8}
+.dk-kpi .kpi-urgent{color:#e5484d!important}.dk-kpi .kpi-warn{color:#ea7a00!important}.dk-kpi .kpi-ok{color:#16a34a!important}.kpi-missing{font-size:13px;color:#94a3b8}
+a.dk-kpi:hover{border-color:#9db7e8}
+/* 유효기간 카드: 구간별 색 */
+.dk-expiry-card{border-top:3px solid #cbd5e1!important}
+.dk-expiry-card strong small{font-size:12px;margin-left:2px}
+.dk-expiry-card.tone-0{border-top-color:#e5484d!important}.dk-expiry-card.tone-0 strong{color:#e5484d}
+.dk-expiry-card.tone-1{border-top-color:#f04438!important}.dk-expiry-card.tone-1 strong{color:#f04438}
+.dk-expiry-card.tone-2{border-top-color:#f59e0b!important}.dk-expiry-card.tone-2 strong{color:#e08a00}
+.dk-expiry-card.tone-3{border-top-color:#eab308!important}.dk-expiry-card.tone-3 strong{color:#b58a00}
+#dkExpiryUnits b{color:#2563eb;font-size:16px}
+/* 카테고리·위치별 재고 표 */
+.mix-table{flex:1;border-collapse:collapse;font-size:12px}
+.mix-table th{font-weight:700;color:#64748b;text-align:right;padding:3px 6px;border-bottom:1px solid #e2e8f0}
+.mix-table th:first-child,.mix-table td:first-child{text-align:left}
+.mix-table td{padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums}
+.mix-table i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+/* 최근 거래 구분 배지 */
+.tx-type{display:inline-block;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:800;background:#eef2f7;color:#475569}
+.tx-type.type-입고{background:#e8f0ff;color:#2563eb}.tx-type.type-사용{background:#fff1e6;color:#ea580c}
+.tx-type.type-선납{background:#f1ebff;color:#7c3aed}.tx-type.type-회수{background:#e6f7f4;color:#0d9488}
+.dk-kpi .kpi-note span,.dk-kpi .kpi-delta b{display:inline!important;font-size:12px}
+.dk-kpi .kpi-note,.dk-kpi .kpi-delta{display:block}
+.ppt-index .ppt-mix,.ppt-index .ppt-three .table-wrap{height:auto;min-height:130px;max-height:220px}
